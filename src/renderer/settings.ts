@@ -1,4 +1,4 @@
-import { EDITORS, isPort, isShortcut, REFRESH_CHOICES, TERMINALS } from '../core/settings';
+import { catalog, isPort, isShortcut, REFRESH_CHOICES } from '../core/settings';
 import type { Settings, ViewState } from '../shared/types';
 import { h } from './dom';
 import { button, type Send } from './rows';
@@ -40,6 +40,7 @@ function checkbox(key: string, checked: boolean, onChange: (v: boolean) => void)
 
 export function settingsView(state: ViewState, send: Send, close: () => void): HTMLElement {
   const { settings } = state;
+  const { editors, terminals, shortcut: example } = catalog(state.os);
   const patch = (value: Partial<Settings>) => send({ type: 'settings', patch: value });
 
   const shortcut = h('input', {
@@ -103,7 +104,7 @@ export function settingsView(state: ViewState, send: Send, close: () => void): H
       select(
         'editor',
         settings.editor,
-        Object.entries(EDITORS).map(([id, e]) => [id, e.label]),
+        Object.entries(editors).map(([id, e]) => [id, e.label]),
         (v) => patch({ editor: v as Settings['editor'] }),
       ),
     ),
@@ -112,12 +113,14 @@ export function settingsView(state: ViewState, send: Send, close: () => void): H
       select(
         'terminal',
         settings.terminal,
-        Object.entries(TERMINALS).map(([id, t]) => [id, t.label]),
+        Object.entries(terminals).map(([id, t]) => [id, t.label]),
         (v) => patch({ terminal: v as Settings['terminal'] }),
       ),
-      TERMINALS[settings.terminal].runsScripts ? undefined : '“Start” uses Terminal instead.',
+      terminals[settings.terminal]?.runsScripts === false
+        ? '“Start” uses Terminal instead.'
+        : undefined,
     ),
-    field('Shortcut', shortcut, 'For example Control+Alt+Command+J. Empty turns it off.'),
+    field('Shortcut', shortcut, `For example ${example}. Empty turns it off.`),
     h('h2', {}, 'Watched ports'),
     h(
       'ul',

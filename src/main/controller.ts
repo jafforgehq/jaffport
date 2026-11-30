@@ -1,16 +1,15 @@
 import type { Actions, Leftover } from '../core/actions';
 import { commandWithFolder, shellCommand } from '../core/command';
-import type { Runner } from '../core/exec';
 import type { Files } from '../core/files';
 import { canStartAgain, updateRecent } from '../core/history';
 import type { LauncherMemory } from '../core/launcher';
 import { serializeMemory } from '../core/memory';
 import { startInTerminal } from '../core/restart';
 import type { ScanResult } from '../core/scanner';
-import { isLowPowerMode, scanInterval } from '../core/schedule';
-import { EDITORS, parseSettings, TERMINALS } from '../core/settings';
+import { scanInterval } from '../core/schedule';
+import { catalog, parseSettings } from '../core/settings';
 import type { Store } from '../core/store';
-import { BIN } from '../core/system';
+import type { System } from '../core/system';
 import { findSites } from '../core/valet';
 import { createWatcher } from '../core/watch';
 import type { Action } from '../shared/ipc';
@@ -21,7 +20,6 @@ import { rowMenu, type MenuItem } from './menu';
 export interface Platform {
   copy(text: string): Promise<void>;
   openUrl(url: string): Promise<void>;
-  openWith(app: string, path: string): Promise<void>;
   notify(title: string, body: string): void;
   getLoginItem(): boolean;
   setLoginItem(enabled: boolean): void;
@@ -36,7 +34,7 @@ export interface Platform {
 
 export interface ControllerDeps {
   engine: {
-    run: Runner;
+    system: System;
     files: Files;
     scan: () => Promise<ScanResult>;
     actions: Actions;
@@ -61,6 +59,8 @@ const POWER_CHECK_MS = 60_000;
 export function createController(deps: ControllerDeps) {
   const { engine, stores, platform, memory } = deps;
   const watcher = createWatcher();
+  const { os } = engine.system;
+  const { editors, terminals } = catalog(os);
 
   let servers: ServerRow[] = [];
   let sites: Site[] = [];
@@ -103,6 +103,7 @@ export function createController(deps: ControllerDeps) {
       askLaunchAtLogin: deps.canLaunchAtLogin && !settings().launchAtLoginAsked,
       ...(lanHost ? { lanHost } : {}),
       version: deps.version,
+      os,
     };
   }
 
@@ -112,7 +113,7 @@ export function createController(deps: ControllerDeps) {
     if (deps.now() - powerCheckedAt < POWER_CHECK_MS) return;
     powerCheckedAt = deps.now();
     try {
-      lowPower = isLowPowerMode((await engine.run(BIN.pmset, ['-g'])).stdout);
+      lowPower = await engine.system.lowPower();
     } catch {
       lowPower = false;
     }
@@ -236,7 +237,7 @@ export function createController(deps: ControllerDeps) {
     await working(key, async () => {
       if (!(await engine.actions.startService(entry))) {
         await startInTerminal(entry, {
-          run: engine.run,
+          system: engine.system,
           directory: deps.scriptsDirectory,
           terminal: settings().terminal,
         });
@@ -246,7 +247,7 @@ export function createController(deps: ControllerDeps) {
   }
 
   function updateSettings(patch: Partial<Settings>): void {
-    const next = parseSettings({ ...settings(), ...patch });
+    const next = parseSettings({ ...settings(), ...patch }, os);
     if (next.shortcut !== settings().shortcut && !platform.setShortcut(next.shortcut)) {
       message = `${next.shortcut} is already used by another app.`;
       platform.setShortcut(settings().shortcut);
@@ -291,8 +292,8 @@ export function createController(deps: ControllerDeps) {
         const target = row(action.id);
         const editing = action.type === 'editor';
         const path = editing ? (target?.project?.root ?? target?.cwd) : target?.cwd;
-        const { app } = editing ? EDITORS[settings().editor] : TERMINALS[settings().terminal];
-        if (path) await platform.openWith(app, path);
+        const chosen = editing ? editors[settings().editor] : terminals[settings().terminal];
+        if (path && chosen) await engine.system.openApp(chosen.app, path);
         return;
       }
       case 'copy': {
@@ -312,8 +313,8 @@ export function createController(deps: ControllerDeps) {
         platform.showMenu(
           rowMenu(target, {
             settings: settings(),
-            editor: EDITORS[settings().editor].label,
-            terminal: TERMINALS[settings().terminal].label,
+            editor: editors[settings().editor]?.label ?? 'Editor',
+            terminal: terminals[settings().terminal]?.label ?? 'Terminal',
             stubborn: stubborn.has(target.id),
           }),
         );

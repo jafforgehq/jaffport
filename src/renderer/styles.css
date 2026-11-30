@@ -29,6 +29,17 @@
   }
 }
 
+/* Without the macOS window material the background has to be opaque. */
+body[data-os='linux'] {
+  --bg: #f6f6f8;
+}
+
+@media (prefers-color-scheme: dark) {
+  body[data-os='linux'] {
+    --bg: #1e1e21;
+  }
+}
+
 * {
   box-sizing: border-box;
   margin: 0;

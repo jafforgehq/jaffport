@@ -27,3 +27,9 @@ APPLE_KEYCHAIN_PROFILE=jaffport-notary npm run release:mac
 
 The downloads appear in `release/`. `npm run dist:signed` signs without notarising, and
 `npm run dist` makes an ad-hoc build that needs no certificate.
+
+## Linux
+
+`npm run dist:linux` builds the AppImage and `.deb` files; CI builds and starts them on Ubuntu
+and keeps them as an artifact. Linux packages are not signed, so publish SHA-256 checksums with
+them.

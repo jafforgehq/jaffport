@@ -192,6 +192,8 @@ export function createApp(root: HTMLElement, api: Api, now: () => number = Date.
   /** Rebuilds the panel, keeping focus and scroll position. */
   function render(): void {
     if (!state) return;
+    // Linux has no window blur behind the panel, so the styles differ.
+    document.body.dataset.os = state.os;
     const children = [
       ...banners(state),
       ...(ui.view === 'settings'

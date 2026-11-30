@@ -14,6 +14,7 @@ const engine = createEngine({
 void runCli(process.argv.slice(2), {
   scan: engine.scan,
   stop: engine.actions.stop,
+  startCommand: engine.system.serviceStartCommand,
   out: (text) => process.stdout.write(`${text}\n`),
   err: (text) => process.stderr.write(`${text}\n`),
   version,

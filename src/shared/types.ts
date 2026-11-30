@@ -9,12 +9,14 @@ export interface ProcessInfo {
   pid: number;
   ppid: number;
   uid: number;
-  /** `ps` start time. Together with the pid it identifies a process across reuse. */
+  /** Start time. Together with the pid it identifies a process across reuse. */
   startedAt: string;
-  /** Arguments joined by spaces, as `ps` reports them. May be a rewritten process title. */
+  /** Arguments joined by spaces. May be a rewritten process title. */
   command: string;
-  /** Executable path or name, from `ps -o comm`. */
+  /** Executable path or name. */
   exe: string;
+  /** The exact arguments, where the system provides them (Linux). */
+  argv?: string[];
 }
 
 export type ProcessTable = ReadonlyMap<number, ProcessInfo>;
@@ -86,11 +88,12 @@ export interface ServerRow {
   processCommand?: string;
   /** Why Jaffport will not stop it. */
   locked?: string;
+  /** The launch agent (macOS) or systemd user service (Linux) this process is. */
   launchdLabel?: string;
   docker?: DockerInfo;
   /** System or desktop-app listener, hidden by default. */
   noise: boolean;
-  /** False for other users' processes, macOS itself and container engines. */
+  /** False for other users' processes, the system itself and container engines. */
   canStop: boolean;
 }
 
@@ -116,13 +119,14 @@ export interface RecentEntry {
   command?: string;
   launchdLabel?: string;
   containerId?: string;
-  /** Launch agent file, needed to load it again. */
+  /** What starting the service again needs: a launch agent file or a unit name. */
   plist?: string;
   stoppedAt: number;
 }
 
 export type EditorId = 'vscode' | 'cursor' | 'windsurf' | 'zed' | 'sublime' | 'xcode';
-export type TerminalId = 'terminal' | 'iterm' | 'ghostty' | 'warp';
+export type TerminalId =
+  'terminal' | 'iterm' | 'ghostty' | 'warp' | 'gnome' | 'konsole' | 'xfce' | 'kitty' | 'alacritty';
 
 export interface Settings {
   hideNoise: boolean;
@@ -159,7 +163,8 @@ export interface ViewState {
   settings: Settings;
   launchAtLogin: boolean;
   askLaunchAtLogin: boolean;
-  /** This Mac's address on the local network. */
+  os: 'darwin' | 'linux';
+  /** This computer's address on the local network. */
   lanHost?: string;
   version: string;
 }

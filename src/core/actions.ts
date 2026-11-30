@@ -2,10 +2,9 @@ import type { ProcessInfo, ProcessTable, RecentEntry, ServerRow } from '../share
 import { basename, runnerName } from './command';
 import type { Runner } from './exec';
 import type { Files } from './files';
-import { parsePlistPath } from './parsers/launchctl';
-import { parseListeners } from './parsers/lsof';
+import { macSystem } from './mac';
 import { protection } from './protect';
-import { BIN, findDocker, processTable } from './system';
+import { findDocker, type System } from './system';
 
 export interface ActionDeps {
   run: Runner;
@@ -15,6 +14,8 @@ export interface ActionDeps {
   selfPid: number;
   kill: (pid: number, signal: 'SIGTERM' | 'SIGKILL') => void;
   sleep: (ms: number) => Promise<void>;
+  /** Defaults to macOS. */
+  system?: System;
 }
 
 /** A process left with nothing to run after its server was stopped. */
@@ -43,6 +44,7 @@ export interface Target {
 
 export function createActions(deps: ActionDeps) {
   const { run, files, home, uid, selfPid, kill, sleep } = deps;
+  const system = deps.system ?? macSystem({ run, uid });
 
   /** The same process lifetime. Used while waiting, when titles may change. */
   const isAlive = (info: ProcessInfo | undefined, target: Target) =>
@@ -50,7 +52,7 @@ export function createActions(deps: ActionDeps) {
 
   /** Reads the process table and checks the target against it before acting. */
   async function verify(target: Target) {
-    const table = await processTable(run);
+    const table = await system.processTable();
     const info = table.get(target.pid);
     if (!info || !isAlive(info, target)) return { failure: { status: 'gone' } as const };
     const reason =
@@ -63,7 +65,7 @@ export function createActions(deps: ActionDeps) {
 
   function refusal(info: ProcessInfo, table: ProcessTable): string | undefined {
     if (info.uid !== uid) return 'This process belongs to another user.';
-    const locked = protection(info);
+    const locked = protection(info, system.os);
     if (locked) return locked;
     for (let p: number | undefined = selfPid; p && p > 1; p = table.get(p)?.ppid) {
       if (p === info.pid) return 'Jaffport will not stop itself.';
@@ -71,15 +73,10 @@ export function createActions(deps: ActionDeps) {
     return undefined;
   }
 
-  async function isListening(pid: number): Promise<boolean> {
-    const args = ['-a', '-nP', '-p', String(pid), '-iTCP', '-sTCP:LISTEN', '-Fpn'];
-    return parseListeners((await run(BIN.lsof, args)).stdout).some((l) => l.pid === pid);
-  }
-
   /** Nothing to do: no children and no port of its own. */
   async function hasNoWork(pid: number, table: ProcessTable, except?: number): Promise<boolean> {
     const busy = [...table.values()].some((p) => p.ppid === pid && p.pid !== except);
-    return !busy && !(await isListening(pid));
+    return !busy && !(await system.isListening(pid));
   }
 
   /** The parent worth offering to stop: a watcher or runner with no other work. */
@@ -95,14 +92,14 @@ export function createActions(deps: ActionDeps) {
   }
 
   async function isIdle(target: Target): Promise<boolean> {
-    const table = await processTable(run);
+    const table = await system.processTable();
     return isAlive(table.get(target.pid), target) && (await hasNoWork(target.pid, table));
   }
 
   async function waitForExit(target: Target): Promise<boolean> {
     for (let waited = 0; waited < GRACE_MS; waited += POLL_MS) {
       await sleep(POLL_MS);
-      if (!isAlive((await processTable(run)).get(target.pid), target)) return true;
+      if (!isAlive((await system.processTable()).get(target.pid), target)) return true;
     }
     return false;
   }
@@ -134,7 +131,7 @@ export function createActions(deps: ActionDeps) {
 
   /** Stops an idle watcher, if it still is one. */
   async function stopLeftover(target: Leftover): Promise<StopOutcome> {
-    const table = await processTable(run);
+    const table = await system.processTable();
     if (!isAlive(table.get(target.pid), target)) return { status: 'gone' };
     if (!(await hasNoWork(target.pid, table))) {
       return {
@@ -159,8 +156,8 @@ export function createActions(deps: ActionDeps) {
   }
 
   /**
-   * Stops a server the way it was started: containers through Docker, launch
-   * agents by unloading them (a signal would only make launchd restart them),
+   * Stops a server the way it was started: containers through Docker, services
+   * through their manager (which would only restart a process that was signalled),
    * everything else with SIGTERM.
    */
   async function stop(row: ServerRow, options: { force?: boolean } = {}): Promise<StopOutcome> {
@@ -179,24 +176,23 @@ export function createActions(deps: ActionDeps) {
       }
       const checked = await verify(target);
       if (checked.failure) return checked.failure;
-      const service = `gui/${uid}/${launchdLabel}`;
-      const plist = parsePlistPath((await run(BIN.launchctl, ['print', service])).stdout);
-      if (plist) {
-        await command(BIN.launchctl, ['bootout', service]);
-        return { status: 'stopped', plist };
+      const handle = await system.serviceHandle(launchdLabel);
+      if (handle) {
+        await system.stopService(launchdLabel);
+        return { status: 'stopped', plist: handle };
       }
     }
     return stopProcess(target, options);
   }
 
-  /** Starts a stopped container or launch agent. Commands are replayed by `restart.ts`. */
+  /** Starts a stopped container or service. Commands are replayed by `restart.ts`. */
   async function startService(entry: RecentEntry): Promise<boolean> {
     if (entry.containerId) {
       await docker('start', entry.containerId);
       return true;
     }
     if (entry.plist) {
-      await command(BIN.launchctl, ['bootstrap', `gui/${uid}`, entry.plist]);
+      await system.startService(entry.plist);
       return true;
     }
     return false;

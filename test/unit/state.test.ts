@@ -20,6 +20,7 @@ import {
   updateRecent,
 } from '../../src/core/history';
 import { restartScript, startInTerminal } from '../../src/core/restart';
+import { macSystem } from '../../src/core/mac';
 import { isLowPowerMode, scanInterval } from '../../src/core/schedule';
 import { DEFAULT_SETTINGS, isShortcut, parseSettings } from '../../src/core/settings';
 import { jsonStore } from '../../src/core/store';
@@ -262,33 +263,33 @@ describe('start again', () => {
     );
   });
 
+  const runner = (code = 0, stderr = '') => vi.fn(async () => ({ code, stdout: '', stderr }));
+  const mac = (run: ReturnType<typeof runner>) => macSystem({ run, uid: 501 });
+
   it('writes an executable script and opens it in the chosen terminal', async () => {
-    const run = vi.fn(async () => ({ code: 0, stdout: '', stderr: '' }));
-    await startInTerminal(entry, { run, directory: join(dir, 'scripts'), terminal: 'iterm' });
+    const run = runner();
+    const directory = join(dir, 'scripts');
+    await startInTerminal(entry, { system: mac(run), directory, terminal: 'iterm' });
     const [file, args] = run.mock.calls[0] as unknown as [string, string[]];
     expect(file).toBe('/usr/bin/open');
     expect(args.slice(0, 2)).toEqual(['-a', 'iTerm']);
+    expect(args[2]).toMatch(/\.command$/);
     expect(statSync(args[2]!).mode & 0o777).toBe(0o700);
   });
 
   it('uses Terminal when the chosen app cannot run scripts', async () => {
-    const run = vi.fn(async () => ({ code: 0, stdout: '', stderr: '' }));
-    await startInTerminal(entry, { run, directory: dir, terminal: 'warp' });
+    const run = runner();
+    await startInTerminal(entry, { system: mac(run), directory: dir, terminal: 'warp' });
     expect(run).toHaveBeenCalledWith('/usr/bin/open', ['-a', 'Terminal', expect.any(String)]);
   });
 
   it('explains failures', async () => {
     const options = { directory: dir, terminal: 'terminal' as const };
-    const failing = (stderr: string) => async () => ({ code: 1, stdout: '', stderr });
+    const start = (what: RecentEntry, stderr: string) =>
+      startInTerminal(what, { ...options, system: mac(runner(1, stderr)) });
     const { argv: _argv, ...unknown } = entry;
-    await expect(startInTerminal(unknown, { ...options, run: failing('') })).rejects.toThrow(
-      'not known',
-    );
-    await expect(startInTerminal(entry, { ...options, run: failing('no app') })).rejects.toThrow(
-      'no app',
-    );
-    await expect(startInTerminal(entry, { ...options, run: failing('') })).rejects.toThrow(
-      'Could not open',
-    );
+    await expect(start(unknown, '')).rejects.toThrow('not known');
+    await expect(start(entry, 'no app')).rejects.toThrow('no app');
+    await expect(start(entry, '')).rejects.toThrow('Could not open');
   });
 });

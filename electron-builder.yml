@@ -25,6 +25,18 @@ mac:
   extendInfo:
     # A menu bar app: no Dock icon.
     LSUIElement: true
+linux:
+  category: Development
+  icon: build/icon.png
+  executableName: jaffport
+  synopsis: See and stop the local servers on your computer
+  maintainer: jafforgehq <10874377+jafforgehq@users.noreply.github.com>
+  artifactName: Jaffport-${version}-${arch}.${ext}
+  target:
+    - target: AppImage
+      arch: [x64, arm64]
+    - target: deb
+      arch: [x64, arm64]
 electronFuses:
   runAsNode: false
   enableCookieEncryption: true

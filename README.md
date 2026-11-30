@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">Jaffport</h1>
 <p align="center">
-  A macOS menu bar app that shows every local server on your Mac,<br>
+  A menu bar app for macOS and Linux that shows every local server on your computer,<br>
   the project it belongs to and what started it.
 </p>
 <p align="center">
@@ -23,22 +23,26 @@ Dev servers pile up, and coding agents start many of them. Jaffport answers
 ## Features
 
 - **No setup.** Listening TCP servers appear on their own, including ones owned by other users.
+  On Linux those show their port and owner only.
 - **Project and framework.** Folder, project name, git branch and one of 111 recognised tools.
 - **Who started it.** Terminal, editor, coding agent, Docker or launch agent, as a chain such as
   `Ghostty › Claude Code › npm run dev`. The chain is remembered after the parent exits. When
   Jaffport never saw the parent, it says **Probably**.
 - **Safe stop.** Asks politely first. **Force Stop** appears only if the server ignores that.
-  Launch agents are unloaded, not killed. If a watcher is left with nothing to run, Jaffport offers
-  to **Stop It Too**. macOS services and the container engine are listed but cannot be stopped.
+  Launch agents (macOS) and systemd user services (Linux) are stopped through their manager, not
+  killed. If a watcher is left with nothing to run, Jaffport offers
+  to **Stop It Too**. System services and the container engine are listed but cannot be stopped.
 - **Start again.** Recently stopped servers restart with the same command in your terminal.
 - **Docker.** Published containers get their own rows, with stop, restart and Compose project.
 - **Valet and Herd.** Type a site name in the filter and press Return to open it.
 - **Watched ports.** A notification when one goes down.
 - **Exposure marker.** A **LAN** badge on anything other devices can reach.
-- **Shortcuts.** `⌃⌥⌘J` opens the panel, arrows move, Return expands, Escape backs out.
+- **Shortcuts.** `⌃⌥⌘J` (Linux: `Ctrl+Alt+Shift+J`) opens the panel, arrows move, Return expands, Escape backs out.
   Right-click a row for more.
 
 ## Install
+
+### macOS
 
 Requires macOS 13 or later, on Apple silicon or Intel.
 
@@ -63,6 +67,24 @@ open release
 
 That build is ad-hoc signed. A copy you built yourself opens normally.
 
+### Linux
+
+Linux support is new and has no published download yet. Build it yourself (Node.js 22.12 or
+later), which creates an AppImage and a `.deb` for x64 and arm64 in `release/`:
+
+```sh
+npm ci
+npm run dist:linux
+sudo apt install ./release/Jaffport-*-amd64.deb   # Debian and Ubuntu
+```
+
+- **Tray icon.** GNOME needs the
+  [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/).
+  Choose **Open Jaffport** from the icon's menu.
+- **AppImage.** It needs FUSE 2 (`libfuse2`), or set `APPIMAGE_EXTRACT_AND_RUN=1`. If your
+  distribution restricts unprivileged user namespaces (Ubuntu 23.10 and later), it may not start;
+  use the `.deb`.
+
 ## Command line
 
 ```sh
@@ -79,8 +101,10 @@ jaffport stop 5000 --yes      # confirm stopping a desktop app's listener
 
 ## How it works
 
-Jaffport reads what macOS already knows, using `lsof`, `netstat`, `ps`, `launchctl` and, when
-installed, `docker`. It uses no native modules and needs no root access. It scans every 1.5 seconds
+On macOS, Jaffport reads what the system already knows, using `lsof`, `netstat`, `ps` and
+`launchctl`. On Linux it reads `/proc` directly and asks `systemctl` about user services. When
+installed, `docker` or `podman` lists containers. It uses no native modules and needs no root
+access. It scans every 1.5 seconds
 while the panel is open, every 5 seconds when closed (configurable), three times less often in
 Low Power Mode, and once a minute when the screen is locked.
 
@@ -92,12 +116,14 @@ Low Power Mode, and once a minute when the screen is locked.
 - Command lines are saved locally, readable only by you, for **Start**. They can contain secrets
   if you pass secrets as arguments.
 - Before every signal it re-checks the process's start time, program and command. It never signals
-  macOS services, container engines, other users' processes or itself.
+  system or desktop-session processes, container engines, other users' processes or itself.
 
 See [SECURITY.md](SECURITY.md) to report a problem.
 
 ## Known limits
 
+- Linux is tested on GitHub's Ubuntu runner only, not yet on a real desktop. The global shortcut
+  may not work under Wayland, and desktop apps that listen on a port are not all hidden.
 - Developed on macOS 27. On older releases, if `netstat` output is not understood, Jaffport warns
   that other users' servers may be missing.
 - A server that listens only inside a container, with no published port, does not appear.
@@ -115,7 +141,7 @@ See [SECURITY.md](SECURITY.md) to report a problem.
 npm start                  # build and run
 npm run check              # types, lint and every test
 npm test                   # unit tests
-npm run test:integration   # against real processes on your Mac
+npm run test:integration   # against real processes on your computer
 npm run test:e2e           # drives the real app
 ```
 

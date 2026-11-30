@@ -44,6 +44,7 @@ const base: ViewState = {
   launchAtLogin: false,
   askLaunchAtLogin: false,
   version: '1.0.0',
+  os: 'darwin',
 };
 
 let dispose = () => {};

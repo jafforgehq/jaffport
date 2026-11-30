@@ -5,7 +5,6 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { createEngine } from '../../src/core/engine';
-import { restartScript } from '../../src/core/restart';
 import type { ServerRow } from '../../src/shared/types';
 import { killAll, launch, makeProject } from './helpers';
 
@@ -87,10 +86,14 @@ describe('on this machine', () => {
     const first = await launch(project.root, ['server.js']);
     const row = await rowFor(first.port);
     await engine.actions.stop(row);
-    const script = join(project.root, 'again.command');
-    writeFileSync(script, restartScript(row.cwd!, row.argv!));
-    // -f skips the user's shell setup, which the app itself relies on.
-    const again = await launch(project.root, ['-f', script], { command: '/bin/zsh' });
+    const script = join(project.root, `again.${engine.system.scriptExtension}`);
+    writeFileSync(script, engine.system.restartScript(row.cwd!, row.argv!));
+    // Without the user's shell setup, which the app itself relies on.
+    const [shell, flags] =
+      engine.system.os === 'darwin'
+        ? ['/bin/zsh', ['-f']]
+        : ['/bin/bash', ['--noprofile', '--norc']];
+    const again = await launch(project.root, [...flags, script], { command: shell });
     expect((await rowFor(again.port)).cwd).toBe(project.root);
   });
 

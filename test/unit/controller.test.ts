@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StopOutcome } from '../../src/core/actions';
 import type { ScanResult } from '../../src/core/scanner';
+import { macSystem } from '../../src/core/mac';
 import { parseSettings } from '../../src/core/settings';
 import type { Store } from '../../src/core/store';
 import { parseMemory, serializeMemory } from '../../src/core/memory';
@@ -79,7 +80,6 @@ function setup(initial: ServerRow[] = [server(3000)], settings: Partial<Settings
   const platform = {
     copy: vi.fn(async () => {}),
     openUrl: vi.fn(async () => {}),
-    openWith: vi.fn(async () => {}),
     notify: vi.fn(),
     getLoginItem: vi.fn(() => false),
     setLoginItem: vi.fn(),
@@ -96,9 +96,10 @@ function setup(initial: ServerRow[] = [server(3000)], settings: Partial<Settings
     memory: memoryStore<[string, ChainLink[]][]>([]),
   };
   const memory = new Map<string, ChainLink[]>();
+  const openApp = vi.fn(async () => {});
   const controller = createController({
     engine: {
-      run,
+      system: { ...macSystem({ run, uid: 501 }), openApp },
       files: fakeFiles({
         '/h/.config/valet/config.json': '{"paths":["/h/Sites"]}',
         '/h/Sites/blog/x': '',
@@ -116,7 +117,7 @@ function setup(initial: ServerRow[] = [server(3000)], settings: Partial<Settings
     now: () => world.time,
   });
   const send = (action: Action) => controller.dispatch(action);
-  return { world, scan, actions, run, platform, stores, memory, controller, send };
+  return { world, scan, actions, run, openApp, platform, stores, memory, controller, send };
 }
 
 describe('scanning', () => {
@@ -394,11 +395,11 @@ describe('other actions', () => {
     await t.controller.refresh();
     await t.send({ type: 'editor', id: 'p:1' });
     await t.send({ type: 'terminal', id: 'p:1' });
-    expect(t.platform.openWith.mock.calls).toEqual([
+    expect(t.openApp.mock.calls).toEqual([
       ['Zed', '/p'],
       ['iTerm', '/p/app'],
     ]);
-    t.platform.openWith.mockRejectedValueOnce(new Error('no Zed'));
+    t.openApp.mockRejectedValueOnce(new Error('no Zed'));
     await t.send({ type: 'editor', id: 'p:1' });
     expect(t.controller.state().message).toBe('no Zed');
   });
@@ -424,7 +425,7 @@ describe('other actions', () => {
     await t.send({ type: 'stop', id: 'nope', force: true });
     await t.send({ type: 'openSite', name: 'nope' });
     expect(t.platform.openUrl).not.toHaveBeenCalled();
-    expect(t.platform.openWith).not.toHaveBeenCalled();
+    expect(t.openApp).not.toHaveBeenCalled();
     expect(t.platform.showMenu).not.toHaveBeenCalled();
     expect(t.actions.stop).not.toHaveBeenCalled();
   });

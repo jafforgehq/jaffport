@@ -5,6 +5,7 @@ import { createActions } from '../../src/core/actions';
 import { createRunner } from '../../src/core/exec';
 import { recentKey, updateRecent } from '../../src/core/history';
 import { typedProcess } from '../../src/core/launcher';
+import { macSystem } from '../../src/core/mac';
 import { parseNetstat } from '../../src/core/parsers/netstat';
 import { protection } from '../../src/core/protect';
 import { createScanner } from '../../src/core/scanner';
@@ -238,6 +239,7 @@ describe('command line', () => {
       err: (t) => out.push(t),
       version: '1',
       home: '/h',
+      startCommand: macSystem({ run: createRunner(), uid: 1 }).serviceStartCommand,
     });
     return { code, stop, text: out.join('\n') };
   };

@@ -4,7 +4,7 @@ Thanks for helping.
 
 ## Setup
 
-macOS and the Node.js version in `.nvmrc`.
+macOS or Linux, and the Node.js version in `.nvmrc`.
 
 ```sh
 npm ci
@@ -14,6 +14,7 @@ npm run check
 ## Rules
 
 - Logic goes in `src/core` or the controller, behind injected dependencies, with a test.
+- Anything that differs between operating systems goes behind `System` (`src/core/system.ts`).
 - Parsers are tested against text copied from the real tool. Remove user names and paths first.
 - Tests may only signal processes they started themselves.
 - No runtime dependencies and no network requests without discussing it in an issue.
@@ -27,5 +28,5 @@ npm run check
 
 ## Safety
 
-Changes to `src/core/actions.ts`, `src/core/restart.ts`, `src/core/command.ts` or `src/shared/ipc.ts`
+Changes to `src/core/actions.ts`, `src/core/protect.ts`, `src/core/restart.ts`, `src/core/command.ts` or `src/shared/ipc.ts`
 can stop the wrong process or run the wrong command. Explain the reasoning in the pull request.

@@ -13,13 +13,11 @@ import {
 } from './launcher';
 import { isNoise } from './noise';
 import { parseDockerPs, type Container } from './parsers/docker';
-import { parseEnvHints, type EnvHints } from './parsers/env';
-import { parseLaunchctl } from './parsers/launchctl';
-import { parseCwds, parseListeners } from './parsers/lsof';
-import { parseNetstat } from './parsers/netstat';
+import type { EnvHints } from './parsers/env';
 import { findProject } from './project';
 import { isContainerForwarder, protection } from './protect';
-import { BIN, findDocker, processTable } from './system';
+import { macSystem } from './mac';
+import { findDocker, type System, type UnownedListener } from './system';
 
 export interface ScannerDeps {
   run: Runner;
@@ -29,6 +27,8 @@ export interface ScannerDeps {
   /** Jaffport's own pid: it and its helpers are left out. */
   selfPid: number;
   memory: LauncherMemory;
+  /** Defaults to macOS. */
+  system?: System;
 }
 
 export interface ScanResult {
@@ -110,32 +110,9 @@ const firstPort = (row: ServerRow) => row.ports[0]?.port ?? 0;
 
 export function createScanner(deps: ScannerDeps) {
   const { run, files, home, uid, selfPid, memory } = deps;
+  const system = deps.system ?? macSystem({ run, uid });
   const cwds = new Map<string, string | undefined>();
   const environments = new Map<string, EnvHints | undefined>();
-
-  async function listeners(warnings: string[]): Promise<Listener[]> {
-    const [lsof, netstat] = await Promise.allSettled([
-      run(BIN.lsof, ['-nP', '+c0', '-iTCP', '-sTCP:LISTEN', '-Fpn']),
-      run(BIN.netstat, ['-anv', '-p', 'tcp']),
-    ]);
-    // lsof exits 1 both for "nothing found" and for failures; stderr tells them apart.
-    const lsofOk =
-      lsof.status === 'fulfilled' &&
-      (lsof.value.code === 0 || lsof.value.stdout !== '' || lsof.value.stderr === '');
-    if (!lsofOk) throw new Error('Could not list listening ports (lsof failed).');
-    const own = parseListeners(lsof.value.stdout);
-    if (netstat.status === 'rejected' || netstat.value.code !== 0) {
-      warnings.push('Servers owned by other users may be missing (netstat failed).');
-      return own;
-    }
-    const all = parseNetstat(netstat.value.stdout);
-    // An unfamiliar format must not pass for "nobody else is listening".
-    if (all.length === 0 && netstat.value.stdout.includes('LISTEN')) {
-      warnings.push('Servers owned by other users may be missing (unfamiliar netstat output).');
-    }
-    const seen = new Set(own.map((l) => l.pid));
-    return [...own, ...all.filter((l) => !seen.has(l.pid))];
-  }
 
   /** Reused when Docker is too slow to answer, so containers do not seem to vanish. */
   let lastContainers: Container[] = [];
@@ -157,32 +134,16 @@ export function createScanner(deps: ScannerDeps) {
     return lastContainers;
   }
 
-  async function launchAgents(): Promise<Map<number, string>> {
-    try {
-      return parseLaunchctl((await run(BIN.launchctl, ['list'])).stdout);
-    } catch {
-      return new Map();
-    }
-  }
-
-  async function readCwds(processes: readonly ProcessInfo[]): Promise<void> {
-    const missing = processes.filter((p) => !cwds.has(processKey(p)));
+  /** Asks the system only about processes not seen before. */
+  async function cached<T>(
+    cache: Map<string, T | undefined>,
+    processes: readonly ProcessInfo[],
+    read: (pids: number[]) => Promise<Map<number, T>>,
+  ): Promise<void> {
+    const missing = processes.filter((p) => !cache.has(processKey(p)));
     if (missing.length === 0) return;
-    const pids = missing.map((p) => p.pid).join(',');
-    const found = parseCwds(
-      (await run(BIN.lsof, ['-a', '-nP', '-d', 'cwd', '-p', pids, '-Fn'])).stdout,
-    );
-    for (const p of missing) cwds.set(processKey(p), found.get(p.pid));
-  }
-
-  async function readEnvironments(processes: readonly ProcessInfo[]): Promise<void> {
-    const missing = processes.filter((p) => !environments.has(processKey(p)));
-    if (missing.length === 0) return;
-    const pids = missing.map((p) => p.pid).join(',');
-    const found = parseEnvHints(
-      (await run(BIN.ps, ['-Eww', '-o', 'pid=,command=', '-p', pids])).stdout,
-    );
-    for (const p of missing) environments.set(processKey(p), found.get(p.pid));
+    const found = await read(missing.map((p) => p.pid));
+    for (const p of missing) cache.set(processKey(p), found.get(p.pid));
   }
 
   /** Forget processes that have exited so the caches cannot grow without bound. */
@@ -202,11 +163,10 @@ export function createScanner(deps: ScannerDeps) {
     const typed = typedProcess(info.pid, table) ?? info;
     const cwd = cwds.get(processKey(info));
     const typedCwd = cwds.get(processKey(typed)) ?? cwd;
-    const argv = splitCommand(typed.command, typed.exe, (path) => files.exists(path));
-    const detected = findProject(
-      { cwd, argv: splitCommand(info.command, info.exe, (p) => files.exists(p)) ?? [], home },
-      files,
-    );
+    const argumentsOf = (p: ProcessInfo) =>
+      p.argv ?? splitCommand(p.command, p.exe, (path) => files.exists(path));
+    const argv = argumentsOf(typed);
+    const detected = findProject({ cwd, argv: argumentsOf(info) ?? [], home }, files);
     const framework = detectFramework({
       commands: [info.command, typed.command],
       exe: info.exe,
@@ -224,9 +184,9 @@ export function createScanner(deps: ScannerDeps) {
         ? 'It belongs to another user.'
         : launchdLabel?.startsWith('com.apple.')
           ? 'This is part of macOS.'
-          : protection(info);
+          : protection(info, system.os);
     const canStop = locked === undefined;
-    const noise = isNoise(info, framework);
+    const noise = isNoise(info, framework, system.os);
     const app = knownApp(info);
     return {
       id: `p:${processKey(info)}`,
@@ -285,17 +245,46 @@ export function createScanner(deps: ScannerDeps) {
     };
   }
 
+  /** A port whose process this user cannot see. It can be shown but never stopped. */
+  function unownedRows(
+    sockets: readonly UnownedListener[],
+    taken: ReadonlySet<number>,
+  ): ServerRow[] {
+    const byPort = new Map<number, [UnownedListener, ...UnownedListener[]]>();
+    for (const socket of sockets) {
+      if (taken.has(socket.port)) continue;
+      const known = byPort.get(socket.port);
+      if (known) known.push(socket);
+      else byPort.set(socket.port, [socket]);
+    }
+    return [...byPort].map(([port, shared]) => {
+      const [{ uid: owner, owner: name }] = shared;
+      const ports = [{ port, addresses: [...new Set(shared.map((s) => s.address))].sort() }];
+      return {
+        id: `u:${owner}:${port}`,
+        kind: 'process',
+        name: `Owned by ${name}`,
+        ports,
+        exposure: exposureOf(ports),
+        launcher: { kind: 'unknown', name: 'Unknown', guessed: true, chain: [] },
+        locked: owner === uid ? 'Its process cannot be inspected.' : 'It belongs to another user.',
+        // Low ports are system services such as DNS, SSH and printing.
+        noise: port < 1024,
+        canStop: false,
+      };
+    });
+  }
+
   return async function scan(): Promise<ScanResult> {
     const warnings: string[] = [];
-    const [sockets, table, running, jobs] = await Promise.all([
-      listeners(warnings),
-      processTable(run),
+    const [sockets, table, running] = await Promise.all([
+      system.listeners(warnings),
+      system.processTable(),
       containers(warnings),
-      launchAgents(),
     ]);
 
     const owners = portsByOwner(
-      sockets.filter((l) => l.pid !== selfPid && !isAncestor(selfPid, l.pid, table)),
+      sockets.listeners.filter((l) => l.pid !== selfPid && !isAncestor(selfPid, l.pid, table)),
       table,
     );
 
@@ -311,14 +300,24 @@ export function createScanner(deps: ScannerDeps) {
     prune(table);
     const servers = [...owners.keys()].flatMap((pid) => table.get(pid) ?? []);
     const typed = servers.flatMap((p) => typedProcess(p.pid, table) ?? []);
-    await readCwds([...new Set([...servers, ...typed])].filter((p) => p.uid === uid));
-    await readEnvironments(servers.filter((p) => p.uid === uid && needsEnvironment(p.pid, table)));
+    await cached(
+      cwds,
+      [...new Set([...servers, ...typed])].filter((p) => p.uid === uid),
+      (pids) => system.cwds(pids),
+    );
+    await cached(
+      environments,
+      servers.filter((p) => p.uid === uid && needsEnvironment(p.pid, table)),
+      (pids) => system.envHints(pids),
+    );
+    const jobs = await system.services(servers);
 
     const rows = [
       ...servers.map((info) =>
         processRow(info, owners.get(info.pid) ?? [], table, jobs.get(info.pid)),
       ),
       ...running.map(containerRow),
+      ...unownedRows(sockets.unowned, published),
     ];
     rows.sort((a, b) => firstPort(a) - firstPort(b) || a.id.localeCompare(b.id));
     return { servers: rows, warnings };

@@ -1,10 +1,9 @@
 import type { Actions, StopOutcome } from '../core/actions';
 import type { ScanResult } from '../core/scanner';
 import type { ServerRow } from '../shared/types';
-import { shellQuote } from '../core/command';
 import { isPort } from '../core/settings';
 
-export const USAGE = `jaffport: see and stop the servers running on this Mac
+export const USAGE = `jaffport: see and stop the servers running on this computer
 
 Usage:
   jaffport list [--json] [--all]    List servers (--all includes system and app listeners)
@@ -20,6 +19,8 @@ export interface CliDeps {
   err: (text: string) => void;
   version: string;
   home: string;
+  /** The command that starts a stopped service again. */
+  startCommand: (handle: string) => string;
 }
 
 /** Process titles are untrusted text: strip anything that could drive the terminal. */
@@ -35,7 +36,7 @@ export function formatTable(servers: readonly ServerRow[], home: string): string
       s.name,
       s.framework?.name ?? '-',
       (s.launcher.guessed && s.launcher.kind !== 'unknown' ? 'probably ' : '') + s.launcher.name,
-      s.pid?.toString() ?? 'docker',
+      s.pid?.toString() ?? (s.docker ? 'docker' : '-'),
       s.cwd?.startsWith(home) ? `~${s.cwd.slice(home.length)}` : (s.cwd ?? '-'),
     ]),
   ].map((row) => row.map(printable));
@@ -50,14 +51,11 @@ export function formatTable(servers: readonly ServerRow[], home: string): string
     .join('\n');
 }
 
-function describe(outcome: StopOutcome): [number, string] {
+function describe(outcome: StopOutcome, startCommand: CliDeps['startCommand']): [number, string] {
   switch (outcome.status) {
     case 'stopped':
       if (outcome.plist) {
-        return [
-          0,
-          `Unloaded its launch agent. Load it again with:\n  launchctl bootstrap gui/$(id -u) ${shellQuote(outcome.plist)}`,
-        ];
+        return [0, `Stopped its service. Start it again with:\n  ${startCommand(outcome.plist)}`];
       }
       return [
         0,
@@ -129,7 +127,8 @@ export async function runCli(args: readonly string[], deps: CliDeps): Promise<nu
         err(`${printable(match.name)} belongs to a desktop app. Add --yes to stop it.`);
         return 1;
       }
-      const [code, message] = describe(await deps.stop(match, { force: flags.has('--force') }));
+      const outcome = await deps.stop(match, { force: flags.has('--force') });
+      const [code, message] = describe(outcome, deps.startCommand);
       (code === 0 ? out : err)(message.split('\n').map(printable).join('\n'));
       return code;
     }

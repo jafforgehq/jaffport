@@ -34,6 +34,7 @@ async function cli(
     err: (t) => err.push(t),
     version: '1.2.3',
     home: '/h',
+    startCommand: (handle) => `start ${handle}`,
     ...overrides,
   });
   return { code, out: out.join('\n'), err: err.join('\n'), stop };
@@ -64,6 +65,7 @@ describe('list', () => {
       [
         {
           ...bare,
+          docker: { containerId: 'c', container: 'web', image: 'nginx' },
           exposure: 'network',
           framework: { name: 'nginx', category: 'tool' },
           launcher: { kind: 'agent', name: 'Codex', guessed: true, chain: [] },
@@ -173,7 +175,10 @@ describe('usage', () => {
 describe('engine', () => {
   it('wires the real system without touching anything', async () => {
     const engine = createEngine({ home: '/h', uid: -1, selfPid: 0, memory: new Map() });
-    expect((await engine.run('/bin/echo', ['x'])).stdout).toBe('x\n');
+    expect(engine.system.os).toBe(process.platform === 'linux' ? 'linux' : 'darwin');
+    expect(
+      createEngine({ home: '/h', uid: -1, selfPid: 0, memory: new Map(), os: 'linux' }).system.os,
+    ).toBe('linux');
     await expect(engine.actions.docker('stop', 'x')).rejects.toThrow();
   });
 });

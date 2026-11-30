@@ -14,6 +14,16 @@ export const ENV_KEYS = [
 
 export type EnvHints = Partial<Record<(typeof ENV_KEYS)[number], string>>;
 
+/** Parses `/proc/<pid>/environ`, keeping only {@link ENV_KEYS}. */
+export function parseEnviron(text: string): EnvHints {
+  const hints: EnvHints = {};
+  for (const entry of text.split('\0')) {
+    const key = ENV_KEYS.find((k) => entry.startsWith(`${k}=`));
+    if (key) hints[key] = entry.slice(key.length + 1);
+  }
+  return hints;
+}
+
 /** Parses `ps -Eww -o pid=,command=`, where the environment follows the arguments. */
 export function parseEnvHints(output: string): Map<number, EnvHints> {
   const result = new Map<number, EnvHints>();

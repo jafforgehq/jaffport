@@ -44,26 +44,26 @@ const APPS: AppRule[] = [
   {
     name: 'VS Code',
     kind: 'editor',
-    exe: /\/Visual Studio Code( - Insiders)?\.app\//,
+    exe: /\/Visual Studio Code( - Insiders)?\.app\/|\/(share\/code|visual-studio-code)(-insiders)?\/code(-insiders)?$|\/\.vscode-server\//,
     bundle: ['com.microsoft.VSCode'],
     term: 'vscode',
   },
   {
     name: 'Cursor',
     kind: 'editor',
-    exe: /\/Cursor\.app\//,
+    exe: /\/Cursor\.app\/|\/(share\/cursor|opt\/[Cc]ursor)\/cursor$|\/\.mount_[Cc]ursor/,
     bundle: ['com.todesktop.230313mzl4w4u92'],
   },
   {
     name: 'Windsurf',
     kind: 'editor',
-    exe: /\/Windsurf\.app\//,
+    exe: /\/Windsurf\.app\/|\/windsurf\/windsurf$/,
     bundle: ['com.exafunction.windsurf'],
   },
   {
     name: 'Zed',
     kind: 'editor',
-    exe: /\/Zed( Preview)?\.app\//,
+    exe: /\/Zed( Preview)?\.app\/|\/zed-editor$|\/zed\.app\/libexec\//,
     bundle: ['dev.zed.Zed'],
     term: 'zed',
   },
@@ -73,15 +73,15 @@ const APPS: AppRule[] = [
     exe: /\/Xcode(-beta)?\.app\/Contents\/MacOS\//,
     bundle: ['com.apple.dt.Xcode'],
   },
-  { name: 'Sublime Text', kind: 'editor', exe: /\/Sublime Text\.app\// },
+  { name: 'Sublime Text', kind: 'editor', exe: /\/Sublime Text\.app\/|(^|\/)sublime_text$/ },
   { name: 'Nova', kind: 'editor', exe: /\/Nova\.app\//, bundle: ['com.panic.Nova'] },
-  { name: 'IntelliJ IDEA', kind: 'editor', exe: /\/IntelliJ IDEA[^/]*\.app\// },
-  { name: 'WebStorm', kind: 'editor', exe: /\/WebStorm[^/]*\.app\// },
-  { name: 'PyCharm', kind: 'editor', exe: /\/PyCharm[^/]*\.app\// },
-  { name: 'PhpStorm', kind: 'editor', exe: /\/PhpStorm[^/]*\.app\// },
-  { name: 'RubyMine', kind: 'editor', exe: /\/RubyMine[^/]*\.app\// },
-  { name: 'GoLand', kind: 'editor', exe: /\/GoLand[^/]*\.app\// },
-  { name: 'Android Studio', kind: 'editor', exe: /\/Android Studio\.app\// },
+  { name: 'IntelliJ IDEA', kind: 'editor', exe: /\/IntelliJ IDEA[^/]*\.app\/|\/bin\/idea(64)?$/ },
+  { name: 'WebStorm', kind: 'editor', exe: /\/WebStorm[^/]*\.app\/|\/bin\/webstorm(64)?$/ },
+  { name: 'PyCharm', kind: 'editor', exe: /\/PyCharm[^/]*\.app\/|\/bin\/pycharm(64)?$/ },
+  { name: 'PhpStorm', kind: 'editor', exe: /\/PhpStorm[^/]*\.app\/|\/bin\/phpstorm(64)?$/ },
+  { name: 'RubyMine', kind: 'editor', exe: /\/RubyMine[^/]*\.app\/|\/bin\/rubymine(64)?$/ },
+  { name: 'GoLand', kind: 'editor', exe: /\/GoLand[^/]*\.app\/|\/bin\/goland(64)?$/ },
+  { name: 'Android Studio', kind: 'editor', exe: /\/Android Studio\.app\/|\/android-studio\// },
   // Terminals and multiplexers
   {
     name: 'Terminal',
@@ -124,11 +124,25 @@ const APPS: AppRule[] = [
   },
   { name: 'screen', kind: 'terminal', exe: /(^|\/)screen$/i },
   { name: 'Zellij', kind: 'terminal', exe: /(^|\/)zellij$/ },
+  {
+    name: 'GNOME Terminal',
+    kind: 'terminal',
+    exe: /(^|\/)gnome-terminal(-server)?$/,
+  },
+  { name: 'GNOME Console', kind: 'terminal', exe: /(^|\/)kgx$/ },
+  { name: 'Ptyxis', kind: 'terminal', exe: /(^|\/)ptyxis(-agent)?$/ },
+  { name: 'Konsole', kind: 'terminal', exe: /(^|\/)konsole$/ },
+  { name: 'Xfce Terminal', kind: 'terminal', exe: /(^|\/)xfce4-terminal$/ },
+  { name: 'Tilix', kind: 'terminal', exe: /(^|\/)tilix$/ },
+  { name: 'Terminator', kind: 'terminal', command: /(^|\/)terminator( |$)/ },
+  { name: 'foot', kind: 'terminal', exe: /(^|\/)foot(server)?$/ },
+  { name: 'xterm', kind: 'terminal', exe: /(^|\/)xterm$/ },
+  { name: 'Ghostty', kind: 'terminal', exe: /(^|\/)ghostty$/ },
   // Containers
   {
     name: 'Docker',
     kind: 'docker',
-    exe: /\/Docker\.app\/|\/OrbStack\.app\/|\/Rancher Desktop\.app\/|(^|\/)(com\.docker\.[a-z.]+|dockerd|vpnkit|colima|limactl|gvproxy|podman)$/,
+    exe: /\/Docker\.app\/|\/OrbStack\.app\/|\/Rancher Desktop\.app\/|(^|\/)(com\.docker\.[a-z.]+|dockerd|docker-proxy|containerd|rootlesskit|rootlessport|slirp4netns|pasta(\.avx2)?|conmon|vpnkit|colima|limactl|gvproxy|podman)$/,
   },
 ];
 
@@ -155,5 +169,7 @@ export function appByTerm(term: string): KnownApp | undefined {
 
 /** Helper processes that add nothing to a launcher chain. */
 export function isPlumbing(info: ProcessInfo): boolean {
-  return /^(login|disclaimer|env|sudo|xargs|nohup)$/.test(basename(info.exe));
+  return /^(login|disclaimer|env|sudo|xargs|nohup|systemd|init|gnome-shell|plasmashell)$/.test(
+    basename(info.exe),
+  );
 }

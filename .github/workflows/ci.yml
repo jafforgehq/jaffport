@@ -36,3 +36,38 @@ jobs:
           name: jaffport-unsigned
           path: release/*.dmg
           retention-days: 7
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Ubuntu blocks the user namespaces that Chromium's sandbox needs.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm run typecheck
+      - run: npm run test:coverage
+      - run: npm run test:integration
+      - run: xvfb-run -a npm run test:e2e
+      - run: npm run dist:linux
+      - name: The installed package starts
+        run: |
+          sudo apt-get install -y ./release/Jaffport-*-amd64.deb
+          xvfb-run -a bash scripts/smoke.sh /opt/Jaffport/jaffport
+      - name: The AppImage starts
+        run: |
+          chmod +x release/Jaffport-*-x86_64.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a bash scripts/smoke.sh release/Jaffport-*-x86_64.AppImage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jaffport-linux
+          path: |
+            release/*.AppImage
+            release/*.deb
+          retention-days: 7

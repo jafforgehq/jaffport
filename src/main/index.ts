@@ -21,13 +21,16 @@ import { parseRecent } from '../core/history';
 import { parseMemory } from '../core/memory';
 import { parseSettings } from '../core/settings';
 import { jsonStore } from '../core/store';
-import { BIN } from '../core/system';
+import type { Os } from '../core/system';
 import { CHANNEL, parseAction } from '../shared/ipc';
+import { loginItem } from './autostart';
 import { createController, type Platform } from './controller';
 import { lanAddress, panelPosition } from './position';
 
 const SIZE = { width: 420, height: 560 };
 const page = join(__dirname, 'renderer', 'index.html');
+const os: Os = process.platform === 'linux' ? 'linux' : 'darwin';
+const isMac = os === 'darwin';
 
 // Test hooks, never honoured by an installed app.
 const testing = !app.isPackaged && process.env.JAFFPORT_E2E === '1';
@@ -42,8 +45,10 @@ function main(): void {
   app.dock?.hide();
   session.defaultSession.setPermissionRequestHandler((_c, _p, allow) => allow(false));
 
-  const icon = nativeImage.createFromPath(join(__dirname, 'assets', 'trayTemplate.png'));
-  icon.setTemplateImage(true);
+  // macOS tints a template image itself; Linux panels need a coloured one.
+  const iconName = isMac ? 'trayTemplate.png' : 'trayLinux.png';
+  const icon = nativeImage.createFromPath(join(__dirname, 'assets', iconName));
+  if (isMac) icon.setTemplateImage(true);
   const tray = new Tray(icon);
   tray.setToolTip('Jaffport');
 
@@ -56,8 +61,9 @@ function main(): void {
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
-    vibrancy: 'popover',
-    visualEffectState: 'active',
+    ...(isMac
+      ? { vibrancy: 'popover' as const, visualEffectState: 'active' as const }
+      : { backgroundColor: '#242427' }),
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -72,7 +78,10 @@ function main(): void {
 
   const show = () => {
     const bounds = tray.getBounds();
-    const { workArea } = screen.getDisplayMatching(bounds);
+    // Linux indicators report no position.
+    const { workArea } = bounds.width
+      ? screen.getDisplayMatching(bounds)
+      : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     const { x, y } = panelPosition(bounds, SIZE, workArea);
     window.setPosition(x, y, false);
     window.show();
@@ -88,18 +97,21 @@ function main(): void {
     uid: process.getuid?.() ?? -1,
     selfPid: process.pid,
     memory,
+    os,
+  });
+  const login = loginItem({
+    os,
+    app,
+    executable: process.env.APPIMAGE ?? process.execPath,
+    configHome: process.env.XDG_CONFIG_HOME || join(homedir(), '.config'),
   });
 
   const platform: Platform = {
     copy: (text) => clipboard.writeText(text),
     openUrl: (url) => shell.openExternal(url),
-    async openWith(name, path) {
-      const result = await engine.run(BIN.open, ['-a', name, path]);
-      if (result.code !== 0) throw new Error(`Could not open ${name}. Is it installed?`);
-    },
     notify: (title, body) => new Notification({ title, body }).show(),
-    getLoginItem: () => app.getLoginItemSettings().openAtLogin,
-    setLoginItem: (openAtLogin) => app.setLoginItemSettings({ openAtLogin }),
+    getLoginItem: login.get,
+    setLoginItem: login.set,
     showMenu(items) {
       Menu.buildFromTemplate(
         items.map((item) =>
@@ -120,7 +132,8 @@ function main(): void {
     publish(state) {
       if (window.isDestroyed()) return;
       const count = state.servers.filter((s) => !s.noise).length;
-      tray.setTitle(count > 0 ? ` ${count}` : '', { fontType: 'monospacedDigit' });
+      if (isMac) tray.setTitle(count > 0 ? ` ${count}` : '', { fontType: 'monospacedDigit' });
+      else tray.setToolTip(count > 0 ? `Jaffport: ${count} running` : 'Jaffport');
       window.webContents.send(CHANNEL.state, state);
     },
   };
@@ -128,7 +141,7 @@ function main(): void {
   const controller = createController({
     engine,
     stores: {
-      settings: jsonStore(join(userData, 'settings.json'), parseSettings),
+      settings: jsonStore(join(userData, 'settings.json'), (value) => parseSettings(value, os)),
       recent: jsonStore(join(userData, 'recent.json'), parseRecent),
       memory: memoryStore,
     },
@@ -151,16 +164,15 @@ function main(): void {
     if (action) await controller.dispatch(action);
   });
 
+  const trayMenu = Menu.buildFromTemplate([
+    { label: 'Open Jaffport', click: show },
+    { type: 'separator' },
+    { label: 'Quit Jaffport', click: () => app.quit() },
+  ]);
   tray.on('click', toggle);
-  tray.on('right-click', () =>
-    tray.popUpContextMenu(
-      Menu.buildFromTemplate([
-        { label: 'Open Jaffport', click: show },
-        { type: 'separator' },
-        { label: 'Quit Jaffport', click: () => app.quit() },
-      ]),
-    ),
-  );
+  if (isMac) tray.on('right-click', () => tray.popUpContextMenu(trayMenu));
+  // Most Linux indicators only show a menu and send no click events.
+  else tray.setContextMenu(trayMenu);
   window.on('show', () => controller.setPanelOpen(true));
   window.on('hide', () => controller.setPanelOpen(false));
   window.on('blur', () => {
