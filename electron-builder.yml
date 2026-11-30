@@ -37,6 +37,10 @@ linux:
       arch: [x64, arm64]
     - target: deb
       arch: [x64, arm64]
+appImage:
+  # The default adds --no-sandbox to the menu entry. The launcher still adds it by itself
+  # where the system blocks the namespaces Chromium's sandbox needs.
+  executableArgs: []
 electronFuses:
   runAsNode: false
   enableCookieEncryption: true

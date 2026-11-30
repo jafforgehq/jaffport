@@ -33,7 +33,7 @@ export function lanAddress(
   return (
     Object.entries(interfaces)
       // Bridges made for containers and virtual machines are not on the local network.
-      .filter(([name]) => !/^(docker\d|br-|veth|virbr|cni|podman)/.test(name))
+      .filter(([name]) => !/^(docker\d|br-|veth|virbr|lxdbr|lxcbr|incusbr|cni|podman)/.test(name))
       .sort(
         ([a], [b]) => Number(b.startsWith('en')) - Number(a.startsWith('en')) || a.localeCompare(b),
       )

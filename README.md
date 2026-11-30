@@ -81,9 +81,10 @@ sudo apt install ./release/Jaffport-*-amd64.deb   # Debian and Ubuntu
 - **Tray icon.** GNOME needs the
   [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/).
   Choose **Open Jaffport** from the icon's menu.
-- **AppImage.** It needs FUSE 2 (`libfuse2`), or set `APPIMAGE_EXTRACT_AND_RUN=1`. If your
-  distribution restricts unprivileged user namespaces (Ubuntu 23.10 and later), it may not start;
-  use the `.deb`.
+- **AppImage.** It needs FUSE 2 (`libfuse2`), or set `APPIMAGE_EXTRACT_AND_RUN=1`. Where the
+  distribution restricts unprivileged user namespaces (Ubuntu 23.10 and later), the AppImage
+  starts **without Chromium's sandbox**. Prefer the `.deb`, which keeps it.
+- **Containers** appear only if your user can run `docker ps` or `podman ps`.
 
 ## Command line
 
@@ -106,7 +107,7 @@ On macOS, Jaffport reads what the system already knows, using `lsof`, `netstat`,
 installed, `docker` or `podman` lists containers. It uses no native modules and needs no root
 access. It scans every 1.5 seconds
 while the panel is open, every 5 seconds when closed (configurable), three times less often in
-Low Power Mode, and once a minute when the screen is locked.
+Low Power Mode, and once a minute when the screen is locked (macOS).
 
 ## Privacy and safety
 

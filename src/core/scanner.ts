@@ -17,7 +17,7 @@ import type { EnvHints } from './parsers/env';
 import { findProject } from './project';
 import { isContainerForwarder, protection } from './protect';
 import { macSystem } from './mac';
-import { findDocker, type System, type UnownedListener } from './system';
+import { findDocker, type Os, type System, type UnownedListener } from './system';
 
 export interface ScannerDeps {
   run: Runner;
@@ -87,8 +87,8 @@ export function portsByOwner(
 }
 
 /** Programs through which container runtimes publish ports on the host. */
-function isDockerProxy(info: ProcessInfo): boolean {
-  return knownApp(info)?.kind === 'docker' || isContainerForwarder(info);
+function isDockerProxy(info: ProcessInfo, os: Os): boolean {
+  return knownApp(info)?.kind === 'docker' || isContainerForwarder(info, os);
 }
 
 function exposureOf(ports: readonly PortBinding[]): ServerRow['exposure'] {
@@ -123,8 +123,10 @@ export function createScanner(deps: ScannerDeps) {
     try {
       const result = await run(docker, ['ps', '--no-trunc', '--format', '{{json .}}']);
       if (result.code === 0) return (lastContainers = parseDockerPs(result.stdout));
-      // A stopped Docker engine is normal, not a problem to report.
-      if (/cannot connect|is the docker daemon running|no such file/i.test(result.stderr)) {
+      // A stopped engine, or one this user may not use, is not a problem to report.
+      const unavailable =
+        /cannot connect|is the docker daemon running|no such file|permission denied while/i;
+      if (unavailable.test(result.stderr)) {
         return (lastContainers = []);
       }
       warnings.push('Docker containers could not be listed.');
@@ -291,7 +293,7 @@ export function createScanner(deps: ScannerDeps) {
     const published = new Set(running.flatMap((c) => c.ports.map((p) => p.port)));
     for (const [pid, ports] of owners) {
       const info = table.get(pid);
-      if (!info || !isDockerProxy(info)) continue;
+      if (!info || !isDockerProxy(info, system.os)) continue;
       const rest = ports.filter((p) => !published.has(p.port));
       if (rest.length > 0) owners.set(pid, rest);
       else owners.delete(pid);

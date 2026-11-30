@@ -67,15 +67,16 @@ export function parseUid(status: string): number | undefined {
   return uid === undefined ? undefined : Number(uid);
 }
 
-/** NUL-separated arguments. Processes that rename themselves leave trailing blanks. */
+/**
+ * NUL-separated arguments. A process that renames itself leaves one string followed by
+ * padding, which is told apart from real empty arguments.
+ */
 export function parseCmdline(text: string): string[] {
-  const parts = text.split('\0');
-  while (parts.length > 0 && parts.at(-1)?.trim() === '') parts.pop();
-  return parts;
-}
-
-export function parseBootTime(stat: string): string {
-  return /^btime (\d+)$/m.exec(stat)?.[1] ?? '0';
+  if (text === '') return [];
+  const parts = text.replace(/\0$/, '').split('\0');
+  const [first = '', ...rest] = parts;
+  const padded = rest.length > 0 && rest.every((p) => p.trim() === '');
+  return padded && (first.includes(' ') || rest.length > 1) ? [first.trimEnd()] : parts;
 }
 
 /** User names by id, from `/etc/passwd`. */
@@ -88,26 +89,27 @@ export function parsePasswd(text: string): Map<number, string> {
   );
 }
 
-/**
- * The systemd user service a process runs in, from `/proc/<pid>/cgroup`. Units that
- * desktops create to start applications are not services someone manages.
- */
+/** The systemd user service a process runs in, from `/proc/<pid>/cgroup`. */
 export function parseUserService(cgroup: string, uid: number): string | undefined {
   const path = /^0::(.+)$/m.exec(cgroup)?.[1];
   if (!path?.includes(`/user@${uid}.service/`)) return undefined;
-  const unit = path
-    .split('/')
-    .findLast((part) => part.endsWith('.service') && !part.startsWith('user@'));
-  return unit && !unit.startsWith('app-') && !unit.includes('@autostart') ? unit : undefined;
+  return path.split('/').findLast((part) => part.endsWith('.service') && !part.startsWith('user@'));
 }
 
-/** The blocks printed by `systemctl show -p Id -p MainPID <units...>`. */
+/** Units made on the fly, as desktops do to start applications. */
+const MADE_ON_THE_FLY = /\/(transient|generator(\.early|\.late)?)\//;
+
+/**
+ * Main processes from `systemctl show -p Id -p MainPID -p FragmentPath <units...>`,
+ * for units that have their own file and so can be started again.
+ */
 export function parseMainPids(output: string): Map<number, string> {
   const result = new Map<number, string>();
   for (const block of output.split(/\n\s*\n/)) {
     const id = /^Id=(.+)$/m.exec(block)?.[1];
     const pid = Number(/^MainPID=(\d+)$/m.exec(block)?.[1]);
-    if (id && pid > 0) result.set(pid, id);
+    const file = /^FragmentPath=(.+)$/m.exec(block)?.[1];
+    if (id && pid > 0 && file && !MADE_ON_THE_FLY.test(file)) result.set(pid, id);
   }
   return result;
 }

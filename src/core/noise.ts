@@ -16,7 +16,6 @@ export function isNoise(
 ): boolean {
   if (framework?.category === 'database') return false;
   if (os === 'darwin' ? MACOS.test(info.exe) : isLinuxSystem(info)) return true;
-  if (os === 'linux' && info.exe.startsWith('/usr/libexec/')) return true;
   const app = knownApp(info);
   return app !== undefined && app.kind !== 'docker';
 }

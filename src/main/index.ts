@@ -18,12 +18,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createEngine } from '../core/engine';
 import { parseRecent } from '../core/history';
+import { launchDetached } from '../core/launch';
 import { parseMemory } from '../core/memory';
 import { parseSettings } from '../core/settings';
 import { jsonStore } from '../core/store';
 import type { Os } from '../core/system';
 import { CHANNEL, parseAction } from '../shared/ipc';
-import { loginItem } from './autostart';
+import { loginExecutable, loginItem } from './autostart';
 import { createController, type Platform } from './controller';
 import { lanAddress, panelPosition } from './position';
 
@@ -102,13 +103,16 @@ function main(): void {
   const login = loginItem({
     os,
     app,
-    executable: process.env.APPIMAGE ?? process.execPath,
+    executable: loginExecutable(process.env, process.execPath),
     configHome: process.env.XDG_CONFIG_HOME || join(homedir(), '.config'),
   });
 
   const platform: Platform = {
     copy: (text) => clipboard.writeText(text),
-    openUrl: (url) => shell.openExternal(url),
+    // On Linux the browser must not inherit an AppImage's libraries.
+    openUrl: isMac
+      ? (url) => shell.openExternal(url)
+      : (url) => launchDetached(process.env)('xdg-open', [url]),
     notify: (title, body) => new Notification({ title, body }).show(),
     getLoginItem: login.get,
     setLoginItem: login.set,

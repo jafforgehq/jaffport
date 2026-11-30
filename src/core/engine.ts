@@ -5,7 +5,7 @@ import { realFiles } from './files';
 import type { LauncherMemory } from './launcher';
 import { linuxSystem } from './linux';
 import { BIN, macSystem } from './mac';
-import { launchDetached } from './launch';
+import { cleanEnvironment, launchDetached } from './launch';
 import { realProcFs } from './procfs';
 import { createScanner } from './scanner';
 import type { Os } from './system';
@@ -19,9 +19,12 @@ export function createEngine(options: {
   os?: Os;
 }) {
   const os = options.os ?? (process.platform === 'linux' ? 'linux' : 'darwin');
-  const query = createRunner();
-  // Stopping a container or service waits for it, which takes longer than any query.
-  const slowRun = createRunner(60_000);
+  // Tools run on Linux must not load libraries from inside an AppImage.
+  const toolEnvironment =
+    os === 'linux' ? { ...cleanEnvironment(process.env), LC_ALL: 'C.UTF-8' } : undefined;
+  const query = createRunner(5000, toolEnvironment);
+  // Stopping a container or service waits for it: systemd allows 90 seconds by default.
+  const slowRun = createRunner(100_000, toolEnvironment);
   // Launched apps inherit the environment, so `open` must get an unmodified one.
   const open = createRunner(15_000, process.env);
   const run: Runner = (file, args) => (file === BIN.open ? open : query)(file, args);

@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -9,6 +10,7 @@ import { cleanEnvironment, launchDetached } from '../../src/core/launch';
 import { linuxRestartScript, linuxSystem } from '../../src/core/linux';
 import { macSystem } from '../../src/core/mac';
 import { isNoise } from '../../src/core/noise';
+import { parseDockerPs } from '../../src/core/parsers/docker';
 import { parseEnviron } from '../../src/core/parsers/env';
 import {
   parseCmdline,
@@ -19,10 +21,10 @@ import {
   parseUserService,
 } from '../../src/core/parsers/proc';
 import { realProcFs, type ProcFs } from '../../src/core/procfs';
-import { protection } from '../../src/core/protect';
+import { isContainerForwarder, protection } from '../../src/core/protect';
 import { createScanner } from '../../src/core/scanner';
 import { catalog, parseSettings } from '../../src/core/settings';
-import { autostartEntry, loginItem } from '../../src/main/autostart';
+import { autostartEntry, loginExecutable, loginItem } from '../../src/main/autostart';
 import { lanAddress, panelPosition } from '../../src/main/position';
 import type { ServerRow } from '../../src/shared/types';
 import { fakeFiles, proc } from './fakes';
@@ -57,7 +59,7 @@ function fakeProc(
 ): ProcFs {
   const files = new Map<string, string>(
     Object.entries({
-      '/proc/stat': 'cpu 1 2 3\nbtime 1700000000\n',
+      '/proc/sys/kernel/random/boot_id': 'boot-1\n',
       '/proc/net/tcp': [HEADER, ...sockets].join('\n'),
       '/etc/passwd': 'root:x:0:0::/root:/bin/sh\npostgres:x:114:120::/var/lib:/bin/sh\n',
       ...extra,
@@ -154,8 +156,15 @@ describe('/proc parsers', () => {
   });
 
   it('splits arguments without losing spaces inside them', () => {
-    expect(parseCmdline('node\0/a b/server.js\0\0\0')).toEqual(['node', '/a b/server.js']);
+    expect(parseCmdline('node\0/a b/server.js\0')).toEqual(['node', '/a b/server.js']);
     expect(parseCmdline('')).toEqual([]);
+  });
+
+  it('keeps real empty arguments but drops the padding of a rewritten title', () => {
+    expect(parseCmdline('x\0--opt\0\0')).toEqual(['x', '--opt', '']);
+    expect(parseCmdline('x\0\0')).toEqual(['x', '']);
+    expect(parseCmdline('next-server (v15)\0\0')).toEqual(['next-server (v15)']);
+    expect(parseCmdline('sshd\0\0\0\0')).toEqual(['sshd']);
   });
 
   it('keeps only the known environment variables', () => {
@@ -173,8 +182,7 @@ describe('/proc parsers', () => {
 
   it.each([
     [cgroup('app.slice/api.service'), 'api.service'],
-    [cgroup('app.slice/app-gnome-code-12.service'), undefined],
-    [cgroup('app.slice/x@autostart.service'), undefined],
+    [cgroup('app.slice/app-api.service'), 'app-api.service'],
     [cgroup('app.slice/vte-spawn-1.scope'), undefined],
     [cgroup('init.scope'), undefined],
     ['0::/system.slice/nginx.service\n', undefined],
@@ -182,8 +190,16 @@ describe('/proc parsers', () => {
     expect(parseUserService(text, 1000)).toBe(unit);
   });
 
-  it('reads main process ids', () => {
-    const output = 'Id=a.service\nMainPID=5\n\nId=b.service\nMainPID=0\n';
+  it('reads the main processes of units that have their own file', () => {
+    const unit = (id: string, pid: number, file: string) =>
+      `Id=${id}\nMainPID=${pid}\nFragmentPath=${file}\n`;
+    const output = [
+      unit('a.service', 5, '/h/.config/systemd/user/a.service'),
+      unit('idle.service', 0, '/usr/lib/systemd/user/idle.service'),
+      unit('app-code.service', 6, '/run/user/1000/systemd/transient/app-code.service'),
+      unit('x@autostart.service', 7, '/run/user/1000/systemd/generator.late/x.service'),
+      unit('gone.service', 8, ''),
+    ].join('\n');
     expect([...parseMainPids(output)]).toEqual([[5, 'a.service']]);
   });
 });
@@ -203,7 +219,7 @@ describe('Linux processes and sockets', () => {
       pid: 10,
       ppid: 1,
       uid: 1000,
-      startedAt: '1700000000+100',
+      startedAt: 'boot-1+100',
       command: 'node /a b/s.js',
       exe: '/usr/bin/node',
       argv: ['node', '/a b/s.js'],
@@ -279,7 +295,8 @@ describe('Linux services', () => {
   const info = proc(10, 1, 'node', { uid: 1000 });
 
   it('asks systemd which processes are main processes', async () => {
-    const { system, calls } = setup(processes, () => ({ stdout: 'Id=api.service\nMainPID=10\n' }));
+    const stdout = 'Id=api.service\nMainPID=10\nFragmentPath=/h/api.service\n';
+    const { system, calls } = setup(processes, () => ({ stdout }));
     expect([...(await system.services([info]))]).toEqual([[10, 'api.service']]);
     expect(calls[0]).toEqual([
       '/usr/bin/systemctl',
@@ -287,6 +304,7 @@ describe('Linux services', () => {
       'show',
       '--property=Id',
       '--property=MainPID',
+      '--property=FragmentPath',
       'api.service',
     ]);
   });
@@ -301,17 +319,9 @@ describe('Linux services', () => {
     expect((await broken.system.services([info])).size).toBe(0);
   });
 
-  it('only manages units that can be started again', async () => {
-    const answer = (path: string) => setup(processes, () => ({ stdout: `FragmentPath=${path}\n` }));
-    expect(await answer('/h/.config/systemd/user/api.service').system.serviceHandle('a')).toBe('a');
-    expect(await answer('/run/user/1000/systemd/transient/a').system.serviceHandle('a')).toBe(
-      undefined,
-    );
-    expect(await answer('').system.serviceHandle('a')).toBeUndefined();
-  });
-
   it('stops and starts a unit, reporting failures', async () => {
     const { system, calls } = setup(processes);
+    expect(await system.serviceHandle('api.service')).toBe('api.service');
     await system.stopService('api.service');
     await system.startService('api.service');
     expect(calls).toEqual([
@@ -407,8 +417,7 @@ describe('Linux rules', () => {
     ['/snap/code/190/usr/share/code/code', 'VS Code'],
     ['/usr/share/cursor/cursor', 'Cursor'],
     ['/opt/idea/bin/idea', 'IntelliJ IDEA'],
-    ['/usr/bin/docker-proxy', 'Docker'],
-    ['/usr/bin/rootlessport', 'Docker'],
+    ['/opt/android-studio/bin/studio', 'Android Studio'],
     ['/home/a/.local/share/claude/versions/2.1', 'Claude Code'],
   ])('recognises %s', (exe, name) => {
     expect(knownApp(at(exe))?.name).toBe(name);
@@ -417,6 +426,7 @@ describe('Linux rules', () => {
   it('does not mistake other programs called code or idea', () => {
     expect(knownApp(at('/home/a/bin/code'))).toBeUndefined();
     expect(knownApp(at('/home/a/idea'))).toBeUndefined();
+    expect(knownApp(at('/home/a/android-studio/server'))).toBeUndefined();
   });
 
   it('lets user servers in system folders be stopped', () => {
@@ -432,8 +442,52 @@ describe('Linux rules', () => {
     '/usr/bin/ssh-agent',
     '/usr/bin/dockerd',
     '/usr/bin/containerd',
+    '/usr/bin/containerd-shim-runc-v2',
+    '/usr/bin/docker-proxy',
+    '/usr/bin/rootlessport',
+    '/usr/bin/pasta.avx2',
+    '/usr/bin/passt',
+    '/usr/bin/passt.avx2',
+    '/usr/bin/Xvnc',
+    '/usr/bin/Xtigervnc',
+    '/usr/libexec/gnome-remote-desktop-daemon',
+    '/usr/libexec/gnome-terminal-server',
   ])('protects %s', (exe) => {
     expect(protection(at(exe), 'linux')).toBeDefined();
+  });
+
+  it('keeps Linux engine names out of the macOS rules', () => {
+    expect(isContainerForwarder(at('/Users/a/pasta'))).toBe(false);
+    expect(protection(at('/Users/a/pasta'))).toBeUndefined();
+  });
+
+  it('reads containers as Podman prints them', () => {
+    const output = JSON.stringify([
+      {
+        Id: 'abc',
+        Names: ['web'],
+        Image: 'docker.io/library/nginx:latest',
+        Labels: { 'com.docker.compose.project': 'shop' },
+        Ports: [
+          { host_ip: '', host_port: 8080, container_port: 80, range: 2, protocol: 'tcp' },
+          { host_ip: '127.0.0.1', host_port: 53, protocol: 'udp' },
+        ],
+      },
+      { Id: 'def', Names: null, Image: 'x', Labels: null, Ports: null },
+    ]);
+    expect(parseDockerPs(output)).toEqual([
+      {
+        containerId: 'abc',
+        container: 'web',
+        image: 'docker.io/library/nginx:latest',
+        composeProject: 'shop',
+        ports: [
+          { port: 8080, addresses: ['0.0.0.0'] },
+          { port: 8081, addresses: ['0.0.0.0'] },
+        ],
+      },
+    ]);
+    expect(parseDockerPs('[not json')).toEqual([]);
   });
 
   it('hides session and desktop helpers but not databases', () => {
@@ -461,6 +515,22 @@ describe('opening apps and restarting on Linux', () => {
     expect(system.restartScript('/a', ['x'])).toMatch(/^#!\/usr\/bin\/zsh/);
     expect(system.scriptExtension).toBe('sh');
   });
+
+  // Runs the script for real: `status`, for one, is read-only in zsh.
+  it.each(['/bin/bash', '/bin/zsh'].filter((shell) => existsSync(shell)))(
+    'holds the window open after a failure in %s',
+    (shell) => {
+      const flags = shell.endsWith('zsh') ? ['-f'] : ['--noprofile', '--norc'];
+      const run = (command: string) =>
+        spawnSync(shell, [...flags, '-c', linuxRestartScript(temp, [command], shell)], {
+          input: '\n',
+          encoding: 'utf8',
+        });
+      expect(run('false').stdout).toContain('exited with status 1. Press Return');
+      expect(run('false').stderr).toBe('');
+      expect(run('true')).toMatchObject({ status: 0, stdout: '', stderr: '' });
+    },
+  );
 
   it('opens an editor with the folder as its argument', async () => {
     const { system, launch } = setup(files);
@@ -547,6 +617,13 @@ describe('Linux desktop', () => {
       x: 1492,
       y: 34,
     });
+  });
+
+  it('registers an AppImage only when Jaffport runs from it', () => {
+    const environment = { APPIMAGE: '/h/J.AppImage', APPDIR: '/tmp/.mount_J' };
+    expect(loginExecutable(environment, '/tmp/.mount_J/jaffport')).toBe('/h/J.AppImage');
+    expect(loginExecutable(environment, '/opt/Jaffport/jaffport')).toBe('/opt/Jaffport/jaffport');
+    expect(loginExecutable({}, '/opt/x')).toBe('/opt/x');
   });
 
   it('ignores container and virtual bridges when picking the network address', () => {

@@ -3,7 +3,6 @@ import { basename, shellCommand, shellQuote } from './command';
 import type { Runner } from './exec';
 import { parseEnviron, type EnvHints } from './parsers/env';
 import {
-  parseBootTime,
   parseCmdline,
   parseMainPids,
   parsePasswd,
@@ -31,6 +30,8 @@ export interface LinuxDeps {
 }
 
 const SYSTEMCTL = '/usr/bin/systemctl';
+/** What the kernel appends to a link whose target was removed. */
+const DELETED = / \(deleted\)$/;
 
 /** How each terminal is told which folder to open, and which script to run. */
 const TERMINAL_ARGUMENTS: Record<
@@ -59,9 +60,9 @@ export function linuxRestartScript(cwd: string, argv: readonly string[], shell?:
   return `#!${interpreter} -il
 cd -- ${shellQuote(cwd)} || exit 1
 ${shellCommand(argv)}
-status=$?
-if [ "$status" -ne 0 ]; then
-  echo "The command exited with status $status. Press Return to close."
+code=$?
+if [ "$code" -ne 0 ]; then
+  echo "The command exited with status $code. Press Return to close."
   read -r _
 fi
 `;
@@ -74,14 +75,14 @@ export function linuxSystem(deps: LinuxDeps): System {
 
   const pids = () => proc.list('/proc').filter((name) => /^\d+$/.test(name));
 
-  function processInfo(pid: number, bootTime: string): ProcessInfo | undefined {
+  function processInfo(pid: number, boot: string): ProcessInfo | undefined {
     const stat = parseStat(proc.read(`/proc/${pid}/stat`) ?? '');
     const owner = parseUid(proc.read(`/proc/${pid}/status`) ?? '');
     if (!stat || owner === undefined) return undefined;
     const argv = parseCmdline(proc.read(`/proc/${pid}/cmdline`) ?? '');
     const command = argv.join(' ') || `[${stat.comm}]`;
     // Only readable for your own processes.
-    const link = proc.link(`/proc/${pid}/exe`)?.replace(/ \(deleted\)$/, '');
+    const link = proc.link(`/proc/${pid}/exe`)?.replace(DELETED, '');
     const [first = ''] = argv;
     // One string with spaces is a rewritten title, not an argument list.
     const exact = argv.length > 1 || (argv.length === 1 && !first.includes(' '));
@@ -89,7 +90,7 @@ export function linuxSystem(deps: LinuxDeps): System {
       pid,
       ppid: stat.ppid,
       uid: owner,
-      startedAt: `${bootTime}+${stat.startTicks}`,
+      startedAt: `${boot}+${stat.startTicks}`,
       command,
       exe: link ?? (first.startsWith('/') && exact ? first : stat.comm),
       ...(exact ? { argv } : {}),
@@ -153,10 +154,11 @@ export function linuxSystem(deps: LinuxDeps): System {
     os: 'linux',
 
     processTable() {
-      const bootTime = parseBootTime(proc.read('/proc/stat') ?? '');
+      // Unlike the boot time, this id does not move when the clock is set.
+      const boot = proc.read('/proc/sys/kernel/random/boot_id')?.trim() ?? '';
       const table = new Map<number, ProcessInfo>();
       for (const pid of pids()) {
-        const info = processInfo(Number(pid), bootTime);
+        const info = processInfo(Number(pid), boot);
         if (info) table.set(info.pid, info);
       }
       return table.size > 0
@@ -191,7 +193,7 @@ export function linuxSystem(deps: LinuxDeps): System {
       return Promise.resolve(
         new Map(
           wanted.flatMap((pid) => {
-            const cwd = proc.link(`/proc/${pid}/cwd`);
+            const cwd = proc.link(`/proc/${pid}/cwd`)?.replace(DELETED, '');
             return cwd ? [[pid, cwd] as const] : [];
           }),
         ),
@@ -215,19 +217,16 @@ export function linuxSystem(deps: LinuxDeps): System {
       );
       if (units.size === 0) return new Map();
       try {
-        const args = ['--user', 'show', '--property=Id', '--property=MainPID', ...units];
+        const properties = ['Id', 'MainPID', 'FragmentPath'].map((p) => `--property=${p}`);
+        const args = ['--user', 'show', ...properties, ...units];
         return parseMainPids((await run(SYSTEMCTL, args)).stdout);
       } catch {
         return new Map();
       }
     },
 
-    async serviceHandle(unit) {
-      const args = ['--user', 'show', '--property=FragmentPath', unit];
-      const path = /^FragmentPath=(.+)$/m.exec((await run(SYSTEMCTL, args)).stdout)?.[1];
-      // A transient unit disappears when stopped, so it could not be started again.
-      return path && !path.includes('/transient/') ? unit : undefined;
-    },
+    // `services` only reports units with their own file, so each can be started again.
+    serviceHandle: (unit) => Promise.resolve(unit),
     stopService: (unit) => systemctl(slowRun, 'stop', unit),
     startService: (unit) => systemctl(run, 'start', unit),
     serviceStartCommand: (unit) => `systemctl --user start ${shellQuote(unit)}`,

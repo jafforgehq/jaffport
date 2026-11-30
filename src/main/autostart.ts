@@ -21,6 +21,15 @@ Terminal=false
 `;
 }
 
+/**
+ * What to start at login. `APPIMAGE` counts only when Jaffport itself runs from that
+ * image: it is inherited by anything started inside someone else's AppImage.
+ */
+export function loginExecutable(environment: NodeJS.ProcessEnv, execPath: string): string {
+  const { APPIMAGE, APPDIR } = environment;
+  return APPIMAGE && APPDIR && execPath.startsWith(`${APPDIR}/`) ? APPIMAGE : execPath;
+}
+
 /** Launch at login: a login item on macOS, an XDG autostart file on Linux. */
 export function loginItem(options: {
   os: Os;

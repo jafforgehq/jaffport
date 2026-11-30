@@ -81,7 +81,11 @@ const APPS: AppRule[] = [
   { name: 'PhpStorm', kind: 'editor', exe: /\/PhpStorm[^/]*\.app\/|\/bin\/phpstorm(64)?$/ },
   { name: 'RubyMine', kind: 'editor', exe: /\/RubyMine[^/]*\.app\/|\/bin\/rubymine(64)?$/ },
   { name: 'GoLand', kind: 'editor', exe: /\/GoLand[^/]*\.app\/|\/bin\/goland(64)?$/ },
-  { name: 'Android Studio', kind: 'editor', exe: /\/Android Studio\.app\/|\/android-studio\// },
+  {
+    name: 'Android Studio',
+    kind: 'editor',
+    exe: /\/Android Studio\.app\/|\/android-studio\/(bin\/studio(64)?(\.sh)?|jbr\/bin\/java)$/,
+  },
   // Terminals and multiplexers
   {
     name: 'Terminal',
@@ -142,7 +146,7 @@ const APPS: AppRule[] = [
   {
     name: 'Docker',
     kind: 'docker',
-    exe: /\/Docker\.app\/|\/OrbStack\.app\/|\/Rancher Desktop\.app\/|(^|\/)(com\.docker\.[a-z.]+|dockerd|docker-proxy|containerd|rootlesskit|rootlessport|slirp4netns|pasta(\.avx2)?|conmon|vpnkit|colima|limactl|gvproxy|podman)$/,
+    exe: /\/Docker\.app\/|\/OrbStack\.app\/|\/Rancher Desktop\.app\/|(^|\/)(com\.docker\.[a-z.]+|dockerd|vpnkit|colima|limactl|gvproxy|podman)$/,
   },
 ];
 
