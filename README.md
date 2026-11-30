@@ -42,7 +42,16 @@ Dev servers pile up, and coding agents start many of them. Jaffport answers
 
 Requires macOS 13 or later, on Apple silicon or Intel.
 
-There is no notarised download yet, so build it yourself (Node.js 22.12 or later):
+Download the `.dmg` for your Mac from the
+[latest release](https://github.com/jafforgehq/jaffport/releases/latest), open it and drag
+Jaffport to Applications. The app is signed and notarised.
+
+| Mac           | File                         |
+| ------------- | ---------------------------- |
+| Apple silicon | `Jaffport-<version>-arm64.dmg` |
+| Intel         | `Jaffport-<version>.dmg`       |
+
+Or build it yourself (Node.js 22.12 or later):
 
 ```sh
 git clone https://github.com/jafforgehq/jaffport.git
@@ -52,8 +61,7 @@ npm run dist
 open release
 ```
 
-Open the `.dmg` for your Mac (`arm64` for Apple silicon, `x64` for Intel) and drag Jaffport to
-Applications. The build is ad-hoc signed. A copy you built yourself opens normally.
+That build is ad-hoc signed. A copy you built yourself opens normally.
 
 ## Command line
 

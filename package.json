@@ -35,7 +35,9 @@
     "test:e2e": "npm run build && playwright test",
     "check": "npm run typecheck && npm run lint && npm run test:coverage && npm run test:integration && npm run test:e2e",
     "icons": "node scripts/icons.mjs",
-    "dist": "npm run build && electron-builder --mac --publish never"
+    "dist": "npm run build && electron-builder --mac --publish never -c.mac.identity=- -c.mac.entitlements=build/entitlements.adhoc.plist -c.mac.entitlementsInherit=build/entitlements.adhoc.plist",
+    "dist:signed": "npm run build && electron-builder --mac --publish never -c.forceCodeSigning=true",
+    "release:mac": "node scripts/release-mac.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

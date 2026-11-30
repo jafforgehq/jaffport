@@ -12,11 +12,11 @@ files:
 mac:
   category: public.app-category.developer-tools
   minimumSystemVersion: '13.0'
-  # Signing uses a Developer ID certificate from the keychain or CSC_LINK when present.
+  # `npm run dist:signed` and `release:mac` sign with the Developer ID certificate found in
+  # the keychain (or CSC_LINK). `npm run dist` overrides this with an ad-hoc signature.
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
-  identity: '-' # Ad-hoc by default; release builds pass -c.mac.identity.
   target:
     - target: dmg
       arch: [arm64, x64]

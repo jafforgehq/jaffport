@@ -6,3 +6,7 @@ test-results/
 playwright-report/
 .DS_Store
 *.log
+
+# Signing keys never belong in the repository
+*.p8
+*.p12
