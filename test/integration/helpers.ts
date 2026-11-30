@@ -6,7 +6,8 @@ import { join } from 'node:path';
 /** A throwaway project folder (with a space in its path) holding a tiny server. */
 export function makeProject(name = 'fixture-app') {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'jaffport-it-')));
-  const root = join(base, 'My Project');
+  // A space and a non-ASCII letter, both of which have broken path handling before.
+  const root = join(base, 'My Café Project');
   mkdirSync(root);
   writeFileSync(join(root, 'package.json'), JSON.stringify({ name }));
   writeFileSync(
@@ -21,7 +22,7 @@ setTimeout(() => process.exit(), 60000);
   );
   // Starts the server as a child and lingers after it dies, like a file watcher.
   writeFileSync(
-    join(root, 'watcher.js'),
+    join(root, 'nodemon.js'),
     `require('child_process').spawn(process.execPath, ['server.js'], { stdio: 'inherit' });
 setTimeout(() => process.exit(), 60000);
 `,

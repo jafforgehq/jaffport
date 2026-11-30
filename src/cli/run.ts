@@ -1,6 +1,7 @@
 import type { Actions, StopOutcome } from '../core/actions';
 import type { ScanResult } from '../core/scanner';
 import type { ServerRow } from '../shared/types';
+import { shellQuote } from '../core/command';
 import { isPort } from '../core/settings';
 
 export const USAGE = `jaffport: see and stop the servers running on this Mac
@@ -8,6 +9,7 @@ export const USAGE = `jaffport: see and stop the servers running on this Mac
 Usage:
   jaffport list [--json] [--all]    List servers (--all includes system and app listeners)
   jaffport stop <port> [--force]    Stop the server on a port (--force sends SIGKILL)
+  jaffport stop <port> --yes        Also stop a listener that belongs to a desktop app
   jaffport --version
   jaffport --help`;
 
@@ -51,6 +53,12 @@ export function formatTable(servers: readonly ServerRow[], home: string): string
 function describe(outcome: StopOutcome): [number, string] {
   switch (outcome.status) {
     case 'stopped':
+      if (outcome.plist) {
+        return [
+          0,
+          `Unloaded its launch agent. Load it again with:\n  launchctl bootstrap gui/$(id -u) ${shellQuote(outcome.plist)}`,
+        ];
+      }
       return [
         0,
         outcome.leftover
@@ -96,7 +104,12 @@ export async function runCli(args: readonly string[], deps: CliDeps): Promise<nu
       return 0;
     }
 
-    if (command === 'stop' && operand !== undefined && extra.length === 0 && only('--force')) {
+    if (
+      command === 'stop' &&
+      operand !== undefined &&
+      extra.length === 0 &&
+      only('--force', '--yes')
+    ) {
       const port = Number(operand);
       if (!/^\d+$/.test(operand) || !isPort(port)) return usage();
       const { servers } = await deps.scan();
@@ -111,13 +124,13 @@ export async function runCli(args: readonly string[], deps: CliDeps): Promise<nu
         err(formatTable(matches, deps.home));
         return 1;
       }
-      // A system or app listener is probably not what was meant.
-      if (match.noise && !flags.has('--force')) {
-        err(`${printable(match.name)} looks like a system or app process. Use --force to stop it.`);
+      // An app's listener is probably not what was meant. Locked rows are refused anyway.
+      if (match.noise && match.canStop && !flags.has('--yes')) {
+        err(`${printable(match.name)} belongs to a desktop app. Add --yes to stop it.`);
         return 1;
       }
       const [code, message] = describe(await deps.stop(match, { force: flags.has('--force') }));
-      (code === 0 ? out : err)(printable(message));
+      (code === 0 ? out : err)(message.split('\n').map(printable).join('\n'));
       return code;
     }
     return usage();

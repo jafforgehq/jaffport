@@ -65,11 +65,11 @@ describe('on this machine', () => {
   });
 
   it('offers to stop an idle watcher', async () => {
-    const server = await launch(project.root, ['watcher.js']);
+    const server = await launch(project.root, ['nodemon.js']);
     const outcome = await engine.actions.stop(await rowFor(server.port));
     expect(outcome).toMatchObject({ status: 'stopped', leftover: { pid: server.child.pid } });
     if (outcome.status !== 'stopped' || !outcome.leftover) return;
-    expect(await engine.actions.stopProcess(outcome.leftover)).toEqual({ status: 'stopped' });
+    expect(await engine.actions.stopLeftover(outcome.leftover)).toEqual({ status: 'stopped' });
   });
 
   it('guesses who started an orphan from its environment', async () => {
@@ -83,7 +83,7 @@ describe('on this machine', () => {
     });
   });
 
-  it('can replay the command it recorded, from a folder with spaces', async () => {
+  it('can replay the command it recorded, from a folder with spaces and accents', async () => {
     const first = await launch(project.root, ['server.js']);
     const row = await rowFor(first.port);
     await engine.actions.stop(row);

@@ -26,6 +26,7 @@ const server = (port: number, extra: Partial<ServerRow> = {}): ServerRow => ({
   },
   cwd: '/Users/a/shop',
   command: 'npm run dev',
+  argv: ['npm', 'run', 'dev'],
   noise: false,
   canStop: true,
   ...extra,
@@ -149,7 +150,7 @@ describe('panel', () => {
   });
 
   it('explains containers, guesses and other users', async () => {
-    const { cwd: _c, command: _m, pid: _p, ...bare } = server(5432);
+    const { cwd: _c, command: _m, argv: _a, pid: _p, ...bare } = server(5432);
     const t = await mount({
       servers: [
         {
@@ -160,6 +161,7 @@ describe('panel', () => {
         },
         server(80, {
           canStop: false,
+          locked: 'It belongs to another user.',
           launcher: { kind: 'terminal', name: 'iTerm', guessed: true, chain: [] },
         }),
       ],
@@ -171,7 +173,7 @@ describe('panel', () => {
     expect(t.text()).toContain('postgres:16');
     expect(t.text()).toContain('Unwatch 5432');
     expect(t.text()).toContain('Best guess');
-    expect(t.text()).toContain('Another user');
+    expect(t.text()).toContain('belongs to another user');
     expect(t.key('stop:p:80')).toBeNull();
     expect(t.key('open:p:5432')).toBeNull();
     expect(t.key('stop:p:5432').textContent).toBe('Stopping…');

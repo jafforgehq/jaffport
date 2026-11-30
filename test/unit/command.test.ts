@@ -7,8 +7,8 @@ import {
   shellCommand,
   shellQuote,
   splitCommand,
-  typedProcess,
 } from '../../src/core/command';
+import { typedProcess } from '../../src/core/launcher';
 import { proc, table } from './fakes';
 
 describe('shellQuote', () => {

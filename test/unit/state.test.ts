@@ -158,7 +158,7 @@ describe('recently stopped', () => {
     const docker = { containerId: 'c', container: 'c', image: 'i' };
     expect(recentKey(server(1, { docker }))).toBe('docker:c');
     const { cwd: _c, command: _m, ...bare } = server(1);
-    expect(recentKey(bare)).toBe('cmd::s1');
+    expect(recentKey(bare)).toBe('cmd::1:s1');
     const many = Array.from({ length: 30 }, (_, i) => server(i + 1));
     expect(updateRecent([], many, [], 1)).toHaveLength(MAX_RECENT);
     expect(updateRecent([], [server(1, { docker })], [], 1)[0]?.containerId).toBe('c');

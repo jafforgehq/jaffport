@@ -70,7 +70,8 @@ function setup(initial: ServerRow[] = [server(3000)], settings: Partial<Settings
       }
       return world.outcome;
     }),
-    stopProcess: vi.fn(async () => world.outcome),
+    stopLeftover: vi.fn(async () => world.outcome),
+    isIdle: vi.fn(async () => true),
     startService: vi.fn(async (_entry: RecentEntry) => false),
     docker: vi.fn(async () => {}),
   };
@@ -211,7 +212,9 @@ describe('scanning', () => {
 
   it('drops saved entries that are running again at launch', async () => {
     const t = setup();
-    t.stores.recent.set([{ key: 'cmd:/p/app:npm start', name: 'old', ports: [], stoppedAt: 1 }]);
+    t.stores.recent.set([
+      { key: 'cmd:/p/app:3000:npm start', name: 'old', ports: [], stoppedAt: 1 },
+    ]);
     await t.controller.refresh();
     expect(t.controller.state().recent).toEqual([]);
   });
@@ -302,13 +305,13 @@ describe('stopping', () => {
   it('can stop the leftover watcher, or leave it', async () => {
     const t = setup([server(1), server(2)]);
     await t.controller.refresh();
-    const leftover = { pid: 7, startedAt: 'x', name: 'nodemon' };
+    const leftover = { pid: 7, startedAt: 'x', exe: 'n', command: 'n', name: 'nodemon' };
     t.world.outcome = { status: 'stopped', leftover };
     await t.send({ type: 'stop', id: 'p:1', force: false });
     expect(t.controller.state().leftover).toEqual({ pid: 7, name: 'nodemon' });
     t.world.outcome = { status: 'still-running' };
     await t.send({ type: 'stopLeftover' });
-    expect(t.actions.stopProcess).toHaveBeenCalledWith(leftover);
+    expect(t.actions.stopLeftover).toHaveBeenCalledWith(leftover);
     expect(t.controller.state()).toMatchObject({ message: 'nodemon is still running.' });
     expect(t.controller.state().leftover).toBeUndefined();
 
@@ -319,7 +322,29 @@ describe('stopping', () => {
     expect(t.controller.state().message).toBe('no');
     await t.send({ type: 'stopLeftover' });
     await t.send({ type: 'dismissLeftover' });
-    expect(t.actions.stopProcess).toHaveBeenCalledTimes(2);
+    expect(t.actions.stopLeftover).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('stale offers and hidden rows', () => {
+  it('withdraws Stop It Too when the watcher gets work again', async () => {
+    const t = setup([server(1)]);
+    await t.controller.refresh();
+    const leftover = { pid: 7, startedAt: 'x', exe: 'n', command: 'n', name: 'nodemon' };
+    t.world.outcome = { status: 'stopped', leftover };
+    await t.send({ type: 'stop', id: 'p:1', force: false });
+    expect(t.controller.state().leftover).toBeDefined();
+    t.actions.isIdle.mockResolvedValue(false);
+    await t.controller.refresh();
+    expect(t.controller.state().leftover).toBeUndefined();
+  });
+
+  it('remembers a hidden row that was stopped on purpose', async () => {
+    const t = setup([server(1, { noise: true })]);
+    await t.controller.refresh();
+    await t.send({ type: 'stop', id: 'p:1', force: false });
+    await t.controller.refresh();
+    expect(t.controller.state().recent).toHaveLength(1);
   });
 });
 
@@ -379,17 +404,13 @@ describe('other actions', () => {
   });
 
   it('copies commands, quoted', async () => {
-    const { argv: _argv, ...titled } = server(2, { command: 'postgres: x' });
+    const { argv: _argv, ...titled } = server(2, { command: 'x; rm -rf /' });
     const t = setup([server(1, { cwd: '/a b' }), titled]);
     await t.controller.refresh();
     await t.send({ type: 'copy', id: 'p:1', withFolder: true });
     await t.send({ type: 'copy', id: 'p:1', withFolder: false });
     await t.send({ type: 'copy', id: 'p:2', withFolder: true });
-    expect(t.platform.copy.mock.calls).toEqual([
-      ["cd '/a b' && npm start"],
-      ['npm start'],
-      ['postgres: x'],
-    ]);
+    expect(t.platform.copy.mock.calls).toEqual([["cd '/a b' && npm start"], ['npm start']]);
   });
 
   it('ignores ids that do not exist', async () => {
@@ -485,7 +506,7 @@ describe('row menu', () => {
   });
 
   it('leaves out what does not', () => {
-    const { cwd: _c, command: _m, project: _p, ...bare } = server(1);
+    const { cwd: _c, command: _m, argv: _a, project: _p, ...bare } = server(1);
     const database = { name: 'PostgreSQL', category: 'database' as const };
     expect(labels({ ...bare, canStop: false, framework: database })).toEqual(['-', 'Watch Port 1']);
     const container = { ...bare, docker: { containerId: 'c', container: 'c', image: 'i' } };

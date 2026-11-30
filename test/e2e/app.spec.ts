@@ -35,7 +35,7 @@ test('finds a new server, stops it and starts listing it as stopped', async () =
   await expect(row).toContainText(String(server.port));
 
   await row.getByRole('button', { expanded: false }).click();
-  await expect(row).toContainText('My Project');
+  await expect(row).toContainText('My Café Project');
 
   // Only ever the fixture's own button: other servers on this machine are real.
   await page.getByRole('button', { name: `Stop ${NAME}`, exact: true }).click();

@@ -140,6 +140,14 @@ export function createController(deps: ControllerDeps) {
     saveMemory();
   }
 
+  /** Withdraws "Stop It Too" once the watcher has work again or has exited. */
+  async function checkLeftover(): Promise<void> {
+    const offered = leftover;
+    if (offered && !(await engine.actions.isIdle(offered)) && leftover === offered) {
+      leftover = undefined;
+    }
+  }
+
   async function scanOnce(): Promise<void> {
     await checkPower();
     for (;;) {
@@ -148,6 +156,7 @@ export function createController(deps: ControllerDeps) {
         const result = await engine.scan();
         if (started !== generation) continue;
         applyScan(result);
+        await checkLeftover();
         error = undefined;
       } catch (failure) {
         // Keep the previous lists: a failed scan says nothing about the servers.
@@ -209,7 +218,9 @@ export function createController(deps: ControllerDeps) {
       watcher.forget(target.ports.map((p) => p.port));
       leftover = outcome.leftover;
       const remaining = servers.filter((s) => s.id !== target.id);
-      let recent = updateRecent(stores.recent.get(), [target], remaining, deps.now());
+      // A deliberate stop is always recorded, even for a row hidden as noise.
+      const stopped = [{ ...target, noise: false }];
+      let recent = updateRecent(stores.recent.get(), stopped, remaining, deps.now());
       const { plist } = outcome;
       if (plist) {
         recent = recent.map((e) => (e.launchdLabel === target.launchdLabel ? { ...e, plist } : e));
@@ -286,14 +297,11 @@ export function createController(deps: ControllerDeps) {
       }
       case 'copy': {
         const target = row(action.id);
-        if (!target?.command) return;
-        const { cwd, argv, command } = target;
+        // Only ever quoted text: raw process text could run something when pasted.
+        if (!target?.argv) return;
+        const { cwd, argv } = target;
         await platform.copy(
-          action.withFolder && cwd && argv
-            ? commandWithFolder(cwd, argv)
-            : argv
-              ? shellCommand(argv)
-              : command,
+          action.withFolder && cwd ? commandWithFolder(cwd, argv) : shellCommand(argv),
         );
         message = 'Copied.';
         return;
@@ -338,7 +346,7 @@ export function createController(deps: ControllerDeps) {
         if (!target) return;
         leftover = undefined;
         await working(`leftover:${target.pid}`, async () => {
-          const outcome = await engine.actions.stopProcess(target);
+          const outcome = await engine.actions.stopLeftover(target);
           if (outcome.status === 'refused') message = outcome.reason;
           if (outcome.status === 'still-running') message = `${target.name} is still running.`;
         });

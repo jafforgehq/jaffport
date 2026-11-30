@@ -1,4 +1,4 @@
-import type { ProcessInfo, ProcessTable } from '../shared/types';
+import type { ProcessInfo } from '../shared/types';
 
 export type Exists = (path: string) => boolean;
 
@@ -21,7 +21,7 @@ export function commandWithFolder(cwd: string, argv: readonly string[]): string 
 }
 
 /** Rewritten process titles such as `postgres: writer` or `next-server (v15)`. */
-function isTitle(command: string): boolean {
+export function isTitle(command: string): boolean {
   return /^[^/\s]+: /.test(command) || /^[^/]*\(/.test(command);
 }
 
@@ -82,19 +82,4 @@ export function isShell(info: ProcessInfo): boolean {
 /** A shell running one command for a parent (`sh -c vite`), not a prompt. */
 export function isShellWrapper(info: ProcessInfo): boolean {
   return isShell(info) && /\s-[a-z]*c\b/.test(info.command);
-}
-
-/** The process a person actually typed: the outermost runner above `pid`. */
-export function typedProcess(pid: number, table: ProcessTable): ProcessInfo | undefined {
-  let typed = table.get(pid);
-  let current = typed;
-  const seen = new Set<number>();
-  while (current && current.ppid > 1 && !seen.has(current.ppid)) {
-    seen.add(current.ppid);
-    current = table.get(current.ppid);
-    if (!current) break;
-    if (runnerName(current)) typed = current;
-    else if (!isShellWrapper(current)) break;
-  }
-  return typed;
 }

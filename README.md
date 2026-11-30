@@ -22,14 +22,14 @@ Dev servers pile up, and coding agents start many of them. Jaffport answers
 
 ## Features
 
-- **No setup.** Every listening TCP server appears on its own, including ones owned by other users.
+- **No setup.** Listening TCP servers appear on their own, including ones owned by other users.
 - **Project and framework.** Folder, project name, git branch and one of 111 recognised tools.
 - **Who started it.** Terminal, editor, coding agent, Docker or launch agent, as a chain such as
   `Ghostty › Claude Code › npm run dev`. The chain is remembered after the parent exits. When
   Jaffport never saw the parent, it says **Probably**.
 - **Safe stop.** Asks politely first. **Force Stop** appears only if the server ignores that.
   Launch agents are unloaded, not killed. If a watcher is left with nothing to run, Jaffport offers
-  to **Stop It Too**.
+  to **Stop It Too**. macOS services and the container engine are listed but cannot be stopped.
 - **Start again.** Recently stopped servers restart with the same command in your terminal.
 - **Docker.** Published containers get their own rows, with stop, restart and Compose project.
 - **Valet and Herd.** Type a site name in the filter and press Return to open it.
@@ -64,6 +64,7 @@ jaffport list                 # servers, as a table
 jaffport list --json --all    # everything, for scripts
 jaffport stop 3000            # graceful stop
 jaffport stop 3000 --force    # SIGKILL
+jaffport stop 5000 --yes      # confirm stopping a desktop app's listener
 ```
 
 `*` after a port means other devices can reach it.
@@ -82,14 +83,17 @@ Low Power Mode, and once a minute when the screen is locked.
   seven variables that name an app ([the list](src/core/parsers/env.ts)). The rest is discarded.
 - Command lines are saved locally, readable only by you, for **Start**. They can contain secrets
   if you pass secrets as arguments.
-- Before every signal it re-checks that the process is the one you saw. It never signals system
-  processes, other users' processes or itself.
+- Before every signal it re-checks the process's start time, program and command. It never signals
+  macOS services, container engines, other users' processes or itself.
 
 See [SECURITY.md](SECURITY.md) to report a problem.
 
 ## Known limits
 
+- Developed on macOS 27. On older releases, if `netstat` output is not understood, Jaffport warns
+  that other users' servers may be missing.
 - A server that listens only inside a container, with no published port, does not appear.
+- Docker support is tested against recorded output, not yet against a running engine.
 - Stop signals the process that owns the port. A supervisor that respawns instantly (such as pm2)
   will bring it back.
 - `ps` does not keep quoting, so **Start** can mis-split an argument that contains spaces, unless it

@@ -17,6 +17,7 @@ const server = (port, name, framework, launcher, extra = {}) => ({
   launcher: { guessed: false, chain: [], ...launcher },
   cwd: `/Users/sam/code/${name}`,
   command: 'npm run dev',
+  argv: ['npm', 'run', 'dev'],
   noise: false,
   canStop: true,
   ...extra,

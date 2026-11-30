@@ -85,7 +85,7 @@ function details(row: ServerRow, state: ViewState, send: Send): HTMLElement {
         : []),
       ...(docker ? detail('Image', docker.image) : []),
       ...(row.pid ? detail('PID', String(row.pid)) : []),
-      ...(row.canStop ? [] : detail('Owner', 'Another user. Jaffport cannot stop it.')),
+      ...(row.locked ? detail('Locked', row.locked) : []),
     ),
     h(
       'div',
@@ -94,7 +94,7 @@ function details(row: ServerRow, state: ViewState, send: Send): HTMLElement {
         button('Open', () => send({ type: 'open', id }), { key: `open:${id}` }),
       !!folder && button('Editor', () => send({ type: 'editor', id }), { key: `editor:${id}` }),
       !!cwd && button('Terminal', () => send({ type: 'terminal', id }), { key: `term:${id}` }),
-      !!row.command &&
+      !!row.argv &&
         button('Copy command', () => send({ type: 'copy', id, withFolder: !!cwd }), {
           key: `copy:${id}`,
         }),

@@ -1,10 +1,16 @@
 import type { Listener, PortBinding, ProcessInfo, ProcessTable, ServerRow } from '../shared/types';
 import { knownApp } from './apps';
-import { basename, splitCommand, typedProcess } from './command';
+import { basename, splitCommand } from './command';
 import type { Runner } from './exec';
 import type { Files } from './files';
 import { detectFramework } from './frameworks';
-import { detectLauncher, needsEnvironment, processKey, type LauncherMemory } from './launcher';
+import {
+  detectLauncher,
+  needsEnvironment,
+  processKey,
+  typedProcess,
+  type LauncherMemory,
+} from './launcher';
 import { isNoise } from './noise';
 import { parseDockerPs, type Container } from './parsers/docker';
 import { parseEnvHints, type EnvHints } from './parsers/env';
@@ -12,6 +18,7 @@ import { parseLaunchctl } from './parsers/launchctl';
 import { parseCwds, parseListeners } from './parsers/lsof';
 import { parseNetstat } from './parsers/netstat';
 import { findProject } from './project';
+import { isContainerForwarder, protection } from './protect';
 import { BIN, findDocker, processTable } from './system';
 
 export interface ScannerDeps {
@@ -81,10 +88,7 @@ export function portsByOwner(
 
 /** Programs through which container runtimes publish ports on the host. */
 function isDockerProxy(info: ProcessInfo): boolean {
-  return (
-    knownApp(info)?.kind === 'docker' ||
-    /^(ssh|qemu-system-\w+|rootlessport)$/.test(basename(info.exe))
-  );
+  return knownApp(info)?.kind === 'docker' || isContainerForwarder(info);
 }
 
 function exposureOf(ports: readonly PortBinding[]): ServerRow['exposure'] {
@@ -124,8 +128,13 @@ export function createScanner(deps: ScannerDeps) {
       warnings.push('Servers owned by other users may be missing (netstat failed).');
       return own;
     }
+    const all = parseNetstat(netstat.value.stdout);
+    // An unfamiliar format must not pass for "nobody else is listening".
+    if (all.length === 0 && netstat.value.stdout.includes('LISTEN')) {
+      warnings.push('Servers owned by other users may be missing (unfamiliar netstat output).');
+    }
     const seen = new Set(own.map((l) => l.pid));
-    return [...own, ...parseNetstat(netstat.value.stdout).filter((l) => !seen.has(l.pid))];
+    return [...own, ...all.filter((l) => !seen.has(l.pid))];
   }
 
   /** Reused when Docker is too slow to answer, so containers do not seem to vanish. */
@@ -210,7 +219,13 @@ export function createScanner(deps: ScannerDeps) {
       ...(launchdLabel ? { launchdLabel } : {}),
       ...(env ? { env } : {}),
     });
-    const canStop = info.uid === uid && info.pid > 1;
+    const locked =
+      info.uid !== uid
+        ? 'It belongs to another user.'
+        : launchdLabel?.startsWith('com.apple.')
+          ? 'This is part of macOS.'
+          : protection(info);
+    const canStop = locked === undefined;
     const noise = isNoise(info, framework);
     const app = knownApp(info);
     return {
@@ -232,7 +247,10 @@ export function createScanner(deps: ScannerDeps) {
       launcher: launchdLabel?.startsWith('com.apple.') ? { ...launcher, name: 'macOS' } : launcher,
       ...(typedCwd ? { cwd: typedCwd } : {}),
       command: typed.command,
-      ...(argv && canStop ? { argv } : {}),
+      ...(argv ? { argv } : {}),
+      exe: info.exe,
+      processCommand: info.command,
+      ...(locked ? { locked } : {}),
       ...(launchdLabel ? { launchdLabel } : {}),
       noise,
       canStop,

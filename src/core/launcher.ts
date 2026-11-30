@@ -1,6 +1,6 @@
 import type { ChainLink, Launcher, ProcessInfo, ProcessTable } from '../shared/types';
 import { appByBundle, appByTerm, isPlumbing, knownApp, type KnownApp } from './apps';
-import { basename, isShell, runnerName } from './command';
+import { basename, isShell, isShellWrapper, isTitle, runnerName } from './command';
 import type { EnvHints } from './parsers/env';
 
 /** Chains seen while parents were alive, keyed by {@link processKey}. */
@@ -18,6 +18,28 @@ function toLink(info: ProcessInfo): ChainLink | undefined {
     ? info.command.replace(/^\S*\//, '').slice(0, 60)
     : basename(info.exe);
   return { pid: info.pid, name, kind: 'process', alive: true };
+}
+
+/**
+ * The process a person actually typed: the outermost runner above `pid`. Only
+ * shell wrappers are passed through on the way, except for a server that renamed
+ * itself (`next-server`), whose own command is useless: its parents are searched
+ * up to a prompt or an app such as a terminal or agent.
+ */
+export function typedProcess(pid: number, table: ProcessTable): ProcessInfo | undefined {
+  let typed = table.get(pid);
+  const seen = new Set<number>([pid]);
+  const renamed = !!typed && isTitle(typed.command);
+  let parent = typed?.ppid;
+  while (parent !== undefined && parent > 1 && !seen.has(parent)) {
+    seen.add(parent);
+    const info = table.get(parent);
+    if (!info || knownApp(info) || (isShell(info) && !isShellWrapper(info))) break;
+    if (runnerName(info)) typed = info;
+    else if (!renamed && !isShellWrapper(info)) break;
+    parent = info.ppid;
+  }
+  return typed;
 }
 
 /** Ancestors of `pid`, outermost first, without shells and repeated apps. */

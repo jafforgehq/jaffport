@@ -79,13 +79,18 @@ export interface ServerRow {
   cwd?: string;
   /** What a person typed (`npm run dev`), not the child that owns the socket. */
   command?: string;
-  /** `command` split for safe quoting. Absent when it cannot be replayed. */
+  /** `command` split for safe quoting. Absent when it is not a real command. */
   argv?: string[];
+  /** The listening process itself, re-checked before it is signalled. */
+  exe?: string;
+  processCommand?: string;
+  /** Why Jaffport will not stop it. */
+  locked?: string;
   launchdLabel?: string;
   docker?: DockerInfo;
   /** System or desktop-app listener, hidden by default. */
   noise: boolean;
-  /** False for other users' processes. */
+  /** False for other users' processes, macOS itself and container engines. */
   canStop: boolean;
 }
 

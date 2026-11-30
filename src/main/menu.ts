@@ -14,7 +14,7 @@ export function rowMenu(
   if (row.framework?.category !== 'database') {
     items.push({ label: 'Open in Browser', action: { type: 'open', id } });
   }
-  if (row.command) {
+  if (row.argv) {
     items.push({ label: 'Copy Command', action: { type: 'copy', id, withFolder: false } });
     if (row.cwd) {
       items.push({

@@ -2,11 +2,14 @@ import type { RecentEntry, ServerRow } from '../shared/types';
 
 export const MAX_RECENT = 20;
 
-/** What makes two runs "the same server": the container, or folder plus command. */
+/**
+ * What makes two runs "the same server": the container, or folder, command and
+ * first port (one command often starts several servers).
+ */
 export function recentKey(row: ServerRow): string {
   if (row.docker) return `docker:${row.docker.containerId}`;
   if (row.launchdLabel) return `launchd:${row.launchdLabel}`;
-  return `cmd:${row.cwd ?? ''}:${row.command ?? row.name}`;
+  return `cmd:${row.cwd ?? ''}:${row.ports[0]?.port ?? ''}:${row.command ?? row.name}`;
 }
 
 /** Whether Jaffport has enough to start it again. */

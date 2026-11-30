@@ -119,7 +119,7 @@ describe('scan', () => {
       launcher: { kind: 'launchd' },
     });
     expect(system).toMatchObject({ name: 'rapportd', noise: true, canStop: false });
-    expect(system?.argv).toBeUndefined();
+    expect(system?.locked).toContain('another user');
   });
 
   it('never lists itself', async () => {
@@ -195,7 +195,8 @@ describe('scan', () => {
 
   it('drops a proxy whose every port belongs to a container', async () => {
     const m = machine();
-    m.processes.push(proc(60, 1, '/usr/bin/ssh', { exe: '/usr/bin/ssh' }));
+    const forwarder = 'ssh -F /Users/a/.colima/ssh.config';
+    m.processes.push(proc(60, 1, forwarder, { exe: '/usr/bin/ssh' }));
     m.sockets = [[60, '*', 80]];
     m.netstat = '';
     m.docker = {

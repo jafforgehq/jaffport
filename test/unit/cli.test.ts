@@ -110,7 +110,10 @@ describe('stop', () => {
     [{ status: 'still-running' }, 1, '--force'],
     [{ status: 'refused', reason: 'another user' }, 1, 'another user'],
     [
-      { status: 'stopped', leftover: { pid: 7, startedAt: '', name: 'nodemon' } },
+      {
+        status: 'stopped',
+        leftover: { pid: 7, startedAt: '', exe: '', command: '', name: 'nodemon' },
+      },
       0,
       'nodemon (pid 7)',
     ],
@@ -120,12 +123,12 @@ describe('stop', () => {
     expect(result.out + result.err).toContain(message);
   });
 
-  it('needs --force for system and app processes', async () => {
+  it('needs --yes for app processes', async () => {
     const servers = [row(5000, { noise: true })];
     const refused = await cli(['stop', '5000'], servers);
     expect(refused.code).toBe(1);
     expect(refused.stop).not.toHaveBeenCalled();
-    expect((await cli(['stop', '5000', '--force'], servers)).code).toBe(0);
+    expect((await cli(['stop', '5000', '--yes'], servers)).code).toBe(0);
   });
 
   it('will not guess between servers sharing a port', async () => {

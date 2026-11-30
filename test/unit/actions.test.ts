@@ -9,6 +9,8 @@ const row = (extra: Partial<ServerRow> = {}): ServerRow => ({
   name: 'x',
   pid: 20,
   startedAt: START,
+  exe: 'node',
+  processCommand: 'node server.js',
   ports: [],
   exposure: 'local',
   launcher: { kind: 'unknown', name: 'Unknown', guessed: true, chain: [] },
@@ -72,7 +74,9 @@ describe('stop', () => {
     ['its own parent', [...base, proc(5, 1, 'npm start')], 5],
   ])('refuses %s', async (_label, processes, pid) => {
     const { actions, kill } = setup(processes);
-    expect((await actions.stop(row({ pid }))).status).toBe('refused');
+    const info = processes.find((p) => p.pid === pid)!;
+    const target = row({ pid, exe: info.exe, processCommand: info.command });
+    expect((await actions.stop(target)).status).toBe('refused');
     expect(kill).not.toHaveBeenCalled();
   });
 
@@ -94,13 +98,19 @@ describe('stop', () => {
     expect((await actions.stop(row())).status).toBe(status);
   });
 
-  const watched = [proc(15, 10, '/usr/local/bin/nodemon app.js'), proc(20, 15, 'node app.js')];
+  const watched = [proc(15, 10, '/usr/local/bin/nodemon app.js'), proc(20, 15, 'node server.js')];
 
   it('offers to stop a watcher left with nothing to do', async () => {
     const { actions } = setup(watched);
     expect(await actions.stop(row())).toEqual({
       status: 'stopped',
-      leftover: { pid: 15, startedAt: START, name: 'nodemon' },
+      leftover: {
+        pid: 15,
+        startedAt: START,
+        exe: '/usr/local/bin/nodemon',
+        command: '/usr/local/bin/nodemon app.js',
+        name: 'nodemon',
+      },
     });
   });
 
@@ -150,19 +160,22 @@ describe('containers and launch agents', () => {
       plist: '/Users/a/x.plist',
     });
     await actions.startService({ plist: '/Users/a/x.plist' } as RecentEntry);
-    expect(calls).toEqual([
+    expect(calls.filter((c) => c[0] === '/bin/launchctl')).toEqual([
       ['/bin/launchctl', 'bootout', 'gui/501/homebrew.mxcl.redis'],
       ['/bin/launchctl', 'bootstrap', 'gui/501', '/Users/a/x.plist'],
     ]);
     expect(kill).not.toHaveBeenCalled();
   });
 
-  it('signals when launchd has no plist, and never unloads Apple jobs', async () => {
-    for (const launchdLabel of ['x.y', 'com.apple.thing']) {
-      const { actions, kill } = setup(base);
-      await actions.stop(row({ launchdLabel }));
-      expect(kill).toHaveBeenCalled();
-    }
+  it('signals when launchd has no plist, and refuses Apple jobs', async () => {
+    const plain = setup(base);
+    await plain.actions.stop(row({ launchdLabel: 'x.y' }));
+    expect(plain.kill).toHaveBeenCalled();
+
+    const apple = setup(base);
+    const outcome = await apple.actions.stop(row({ launchdLabel: 'com.apple.thing' }));
+    expect(outcome.status).toBe('refused');
+    expect(apple.kill).not.toHaveBeenCalled();
   });
 
   it('leaves other entries to the terminal', async () => {
