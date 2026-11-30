@@ -111,6 +111,8 @@ export interface RecentEntry {
   command?: string;
   launchdLabel?: string;
   containerId?: string;
+  /** Launch agent file, needed to load it again. */
+  plist?: string;
   stoppedAt: number;
 }
 

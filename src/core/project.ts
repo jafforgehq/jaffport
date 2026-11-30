@@ -82,7 +82,7 @@ export function findProject(
       const name = typeof manifest.name === 'string' && manifest.name;
       const branch = gitBranch(root, home, files);
       const dependencies = ['dependencies', 'devDependencies'].flatMap((key) =>
-        Object.keys((manifest[key] ?? {}) as object),
+        Object.keys(manifest[key] ?? {}),
       );
       return {
         project: { name: name || basename(root), root, ...(branch ? { branch } : {}) },
