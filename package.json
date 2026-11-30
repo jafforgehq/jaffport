@@ -1,0 +1,56 @@
+{
+  "name": "jaffport",
+  "productName": "Jaffport",
+  "version": "0.1.0",
+  "description": "Menu bar app that shows every local server on your Mac, the project it belongs to and what started it.",
+  "license": "MIT",
+  "author": "jafforgehq",
+  "homepage": "https://github.com/jafforgehq/jaffport",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jafforgehq/jaffport.git"
+  },
+  "os": [
+    "darwin"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "main": "dist/main.js",
+  "bin": {
+    "jaffport": "dist/cli.js"
+  },
+  "files": [
+    "dist/cli.js"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run --project unit",
+    "test:coverage": "vitest run --project unit --coverage",
+    "test:integration": "npm run build && vitest run --project integration",
+    "test:e2e": "npm run build && playwright test",
+    "check": "npm run typecheck && npm run lint && npm run test:coverage && npm run test:integration && npm run test:e2e",
+    "icons": "node scripts/icons.mjs",
+    "dist": "npm run build && electron-builder --mac --publish never"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "@vitest/coverage-v8": "5.1.2",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "globals": "17.14.0",
+    "happy-dom": "21.0.4",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}
