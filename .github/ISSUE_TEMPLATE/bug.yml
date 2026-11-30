@@ -1,0 +1,19 @@
+name: Bug report
+description: Something is wrong or missing
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: macOS and Jaffport versions
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Output of `jaffport list --all`
+      description: Remove anything private first.
+      render: text

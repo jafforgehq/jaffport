@@ -139,6 +139,7 @@ const COMMAND_RULES: Rule[] = [
   rule('web', 'Trunk', /(^|[\s/])trunk serve/),
   rule('web', 'Flutter', /flutter(_tools)?.* run/),
   rule('tool', 'Godot', program('godot')),
+  rule('tool', 'Android Debug Bridge', /(^|[\s/])adb\s.*(fork-server|nodaemon)/),
 ];
 
 const DEPENDENCY_RULES: Rule[] = [

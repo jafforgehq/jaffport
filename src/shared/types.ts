@@ -129,3 +129,32 @@ export interface Settings {
   launchAtLoginAsked: boolean;
   watchedPorts: number[];
 }
+
+export interface RecentView extends RecentEntry {
+  canStart: boolean;
+}
+
+/** Everything the panel shows. Sent from the main process after every change. */
+export interface ViewState {
+  /** False until the first scan finishes. */
+  loaded: boolean;
+  servers: ServerRow[];
+  sites: Site[];
+  recent: RecentView[];
+  warnings: string[];
+  /** The last scan failed; the lists are from the one before. */
+  error?: string;
+  /** Result of the last action. */
+  message?: string;
+  /** Row ids being stopped or restarted. */
+  busy: string[];
+  /** Row ids that ignored a polite stop. */
+  stubborn: string[];
+  leftover?: { pid: number; name: string };
+  settings: Settings;
+  launchAtLogin: boolean;
+  askLaunchAtLogin: boolean;
+  /** This Mac's address on the local network. */
+  lanHost?: string;
+  version: string;
+}

@@ -128,20 +128,24 @@ export function createScanner(deps: ScannerDeps) {
     return [...own, ...parseNetstat(netstat.value.stdout).filter((l) => !seen.has(l.pid))];
   }
 
+  /** Reused when Docker is too slow to answer, so containers do not seem to vanish. */
+  let lastContainers: Container[] = [];
+
   async function containers(warnings: string[]): Promise<Container[]> {
     const docker = findDocker(home, (path) => files.exists(path));
     if (!docker) return [];
     try {
       const result = await run(docker, ['ps', '--no-trunc', '--format', '{{json .}}']);
-      if (result.code === 0) return parseDockerPs(result.stdout);
+      if (result.code === 0) return (lastContainers = parseDockerPs(result.stdout));
       // A stopped Docker engine is normal, not a problem to report.
-      if (!/cannot connect|is the docker daemon running|no such file/i.test(result.stderr)) {
-        warnings.push('Docker containers could not be listed.');
+      if (/cannot connect|is the docker daemon running|no such file/i.test(result.stderr)) {
+        return (lastContainers = []);
       }
+      warnings.push('Docker containers could not be listed.');
     } catch {
       warnings.push('Docker did not answer in time.');
     }
-    return [];
+    return lastContainers;
   }
 
   async function launchAgents(): Promise<Map<number, string>> {
@@ -207,22 +211,30 @@ export function createScanner(deps: ScannerDeps) {
       ...(env ? { env } : {}),
     });
     const canStop = info.uid === uid && info.pid > 1;
+    const noise = isNoise(info, framework);
+    const app = knownApp(info);
     return {
       id: `p:${processKey(info)}`,
       kind: 'process',
-      name: detected?.project.name ?? framework?.name ?? knownApp(info)?.name ?? basename(info.exe),
+      // An app's own listener is named after the app, not the folder it happens to run in.
+      name:
+        (noise ? app?.name : undefined) ??
+        detected?.project.name ??
+        framework?.name ??
+        app?.name ??
+        basename(info.exe),
       pid: info.pid,
       startedAt: info.startedAt,
       ports,
       exposure: exposureOf(ports),
       ...(detected ? { project: detected.project } : {}),
       ...(framework ? { framework } : {}),
-      launcher,
+      launcher: launchdLabel?.startsWith('com.apple.') ? { ...launcher, name: 'macOS' } : launcher,
       ...(typedCwd ? { cwd: typedCwd } : {}),
       command: typed.command,
       ...(argv && canStop ? { argv } : {}),
       ...(launchdLabel ? { launchdLabel } : {}),
-      noise: isNoise(info, framework),
+      noise,
       canStop,
     };
   }

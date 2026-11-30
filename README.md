@@ -1,0 +1,117 @@
+<p align="center">
+  <img src="build/icon.png" width="112" alt="">
+</p>
+<h1 align="center">Jaffport</h1>
+<p align="center">
+  A macOS menu bar app that shows every local server on your Mac,<br>
+  the project it belongs to and what started it.
+</p>
+<p align="center">
+  <a href="https://github.com/jafforgehq/jaffport/actions/workflows/ci.yml"><img src="https://github.com/jafforgehq/jaffport/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="MIT licence"></a>
+</p>
+
+Dev servers pile up, and coding agents start many of them. Jaffport answers
+"what is holding port 3000, and who started it?" without any `lsof` guessing.
+
+| Light | Dark |
+| --- | --- |
+| ![The Jaffport panel in light mode](docs/images/panel-light.png) | ![The Jaffport panel in dark mode](docs/images/panel-dark.png) |
+
+<sub>Screenshots use made-up data.</sub>
+
+## Features
+
+- **No setup.** Every listening TCP server appears on its own, including ones owned by other users.
+- **Project and framework.** Folder, project name, git branch and one of 111 recognised tools.
+- **Who started it.** Terminal, editor, coding agent, Docker or launch agent, as a chain such as
+  `Ghostty › Claude Code › npm run dev`. The chain is remembered after the parent exits. When
+  Jaffport never saw the parent, it says **Probably**.
+- **Safe stop.** Asks politely first. **Force Stop** appears only if the server ignores that.
+  Launch agents are unloaded, not killed. If a watcher is left with nothing to run, Jaffport offers
+  to **Stop It Too**.
+- **Start again.** Recently stopped servers restart with the same command in your terminal.
+- **Docker.** Published containers get their own rows, with stop, restart and Compose project.
+- **Valet and Herd.** Type a site name in the filter and press Return to open it.
+- **Watched ports.** A notification when one goes down.
+- **Exposure marker.** A **LAN** badge on anything other devices can reach.
+- **Shortcuts.** `⌃⌥⌘J` opens the panel, arrows move, Return expands, Escape backs out.
+  Right-click a row for more.
+
+## Install
+
+Requires macOS 13 or later, on Apple silicon or Intel.
+
+There is no notarised download yet, so build it yourself (Node.js 22.12 or later):
+
+```sh
+git clone https://github.com/jafforgehq/jaffport.git
+cd jaffport
+npm ci
+npm run dist
+open release
+```
+
+Open the `.dmg` for your Mac (`arm64` for Apple silicon, `x64` for Intel) and drag Jaffport to
+Applications. The build is ad-hoc signed. A copy you built yourself opens normally.
+
+## Command line
+
+```sh
+npm ci && npm run build && npm link
+
+jaffport list                 # servers, as a table
+jaffport list --json --all    # everything, for scripts
+jaffport stop 3000            # graceful stop
+jaffport stop 3000 --force    # SIGKILL
+```
+
+`*` after a port means other devices can reach it.
+
+## How it works
+
+Jaffport reads what macOS already knows, using `lsof`, `netstat`, `ps`, `launchctl` and, when
+installed, `docker`. It uses no native modules and needs no root access. It scans every 1.5 seconds
+while the panel is open, every 5 seconds when closed (configurable), three times less often in
+Low Power Mode, and once a minute when the screen is locked.
+
+## Privacy and safety
+
+- Jaffport makes **no network requests**. No analytics, crash reporting or update check.
+- To identify who started an orphaned process, it reads that process's environment and keeps only
+  seven variables that name an app ([the list](src/core/parsers/env.ts)). The rest is discarded.
+- Command lines are saved locally, readable only by you, for **Start**. They can contain secrets
+  if you pass secrets as arguments.
+- Before every signal it re-checks that the process is the one you saw. It never signals system
+  processes, other users' processes or itself.
+
+See [SECURITY.md](SECURITY.md) to report a problem.
+
+## Known limits
+
+- A server that listens only inside a container, with no published port, does not appear.
+- Stop signals the process that owns the port. A supervisor that respawns instantly (such as pm2)
+  will bring it back.
+- `ps` does not keep quoting, so **Start** can mis-split an argument that contains spaces, unless it
+  is a path that exists. Programs that rename their process cannot be started again.
+- **Start** runs in Terminal, iTerm or Ghostty. With Warp selected it uses Terminal.
+- No tunnels, QR codes, log viewer or auto-restart.
+
+## Development
+
+```sh
+npm start                  # build and run
+npm run check              # types, lint and every test
+npm test                   # unit tests
+npm run test:integration   # against real processes on your Mac
+npm run test:e2e           # drives the real app
+```
+
+| Folder | Contents |
+| --- | --- |
+| `src/core` | All logic. Plain Node, no Electron. |
+| `src/main` | Electron shell and the controller. |
+| `src/renderer` | The panel: plain DOM and CSS. |
+| `src/cli` | The `jaffport` command. |
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Licensed under [MIT](LICENSE).

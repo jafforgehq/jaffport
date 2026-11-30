@@ -228,6 +228,40 @@ describe('scan', () => {
     expect(warnings).toHaveLength(2);
   });
 
+  it('keeps the last containers while Docker is not answering', async () => {
+    const m = machine();
+    m.docker = {
+      code: 0,
+      stderr: '',
+      stdout: '{"ID":"w","Names":"web","Image":"nginx","Ports":"0.0.0.0:80->80/tcp"}',
+    };
+    const s = scanner(m);
+    await s.scan();
+    const has = async () => (await s.scan()).servers.some((r) => r.id === 'd:w');
+    m.broken = ['docker'];
+    expect(await has()).toBe(true);
+    m.broken = [];
+    m.docker = { code: 1, stdout: '', stderr: 'Cannot connect to the Docker daemon' };
+    expect(await has()).toBe(false);
+  });
+
+  it('names app listeners after the app and Apple jobs after macOS', async () => {
+    const m = machine();
+    m.processes.push(proc(70, 1, ghosttyExe, { exe: ghosttyExe }));
+    m.sockets = [
+      [70, '*', 1],
+      [40, '*', 2],
+    ];
+    m.netstat = '';
+    m.cwds = { 70: '/Users/a/shop' };
+    m.launchctl = '40\t0\tcom.apple.rapportd';
+    const { servers } = await scanner(m).scan();
+    expect(servers.map((r) => [r.name, r.launcher.name])).toEqual([
+      ['Ghostty', 'Ghostty'],
+      ['rapportd', 'macOS'],
+    ]);
+  });
+
   it('skips Docker when it is not installed', async () => {
     const s = scanner(machine(), fakeFiles({}));
     await s.scan();

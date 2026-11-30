@@ -16,7 +16,8 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "resolveJsonModule": true
   },
-  "include": ["src", "test", "*.config.mts"]
+  "include": ["src", "test", "*.config.mts", "*.config.ts"]
 }
