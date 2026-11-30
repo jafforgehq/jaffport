@@ -28,8 +28,13 @@ describe('shellQuote', () => {
     '=ls',
     '',
     'x\ny',
-  ])('passes %j through zsh unchanged', (value) => {
-    const out = execFileSync('/bin/zsh', ['-f', '-c', `printf %s ${shellQuote(value)}`]);
+  ])('passes %j through the shell unchanged', (value) => {
+    // The shell each system's restart script uses, without the user's setup.
+    const [shell, flags] =
+      process.platform === 'darwin'
+        ? (['/bin/zsh', ['-f']] as const)
+        : (['/bin/bash', ['--noprofile', '--norc']] as const);
+    const out = execFileSync(shell, [...flags, '-c', `printf %s ${shellQuote(value)}`]);
     expect(out.toString()).toBe(value);
   });
 
