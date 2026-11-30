@@ -19,7 +19,8 @@ export interface ProcessInfo {
 
 export type ProcessTable = ReadonlyMap<number, ProcessInfo>;
 
-export type LauncherKind = 'agent' | 'editor' | 'terminal' | 'docker' | 'launchd' | 'app' | 'unknown';
+export type LauncherKind =
+  'agent' | 'editor' | 'terminal' | 'docker' | 'launchd' | 'app' | 'unknown';
 
 export interface ChainLink {
   pid: number;

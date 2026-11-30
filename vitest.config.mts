@@ -16,7 +16,13 @@ export default defineConfig({
     coverage: {
       include: ['src/**/*.ts'],
       // Electron wiring only; exercised by the end-to-end test.
-      exclude: ['src/main/index.ts', 'src/preload/index.ts', 'src/renderer/index.ts', 'src/cli/index.ts', 'src/shared/types.ts'],
+      exclude: [
+        'src/main/index.ts',
+        'src/preload/index.ts',
+        'src/renderer/index.ts',
+        'src/cli/index.ts',
+        'src/shared/types.ts',
+      ],
       thresholds: { statements: 95, branches: 88, functions: 95, lines: 95 },
     },
   },

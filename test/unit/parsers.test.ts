@@ -120,7 +120,8 @@ describe('parseDockerPs', () => {
       ID: 'abc123',
       Names: 'shop-db-1',
       Image: 'postgres:16',
-      Ports: '0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp, 127.0.0.1:8000-8001->80-81/tcp, 6379/tcp',
+      Ports:
+        '0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp, 127.0.0.1:8000-8001->80-81/tcp, 6379/tcp',
       Labels: 'a=b,com.docker.compose.project=shop',
     };
     expect(parseDockerPs(`${JSON.stringify(row)}\n`)).toEqual([
