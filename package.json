@@ -1,7 +1,7 @@
 {
   "name": "jaffport",
   "productName": "Jaffport",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Menu bar app that shows every local server on your Mac or Linux computer, the project it belongs to and what started it.",
   "license": "MIT",
   "author": "jafforgehq",

@@ -69,14 +69,21 @@ That build is ad-hoc signed. A copy you built yourself opens normally.
 
 ### Linux
 
-Linux support is new and has no published download yet. Build it yourself (Node.js 22.12 or
-later), which creates an AppImage and a `.deb` for x64 and arm64 in `release/`:
+Download a package from the
+[latest release](https://github.com/jafforgehq/jaffport/releases/latest). Linux packages are not
+signed, so compare them with `SHA256SUMS.txt` from the same release.
+
+| Computer | Debian and Ubuntu                | Other distributions                  |
+| -------- | -------------------------------- | ------------------------------------ |
+| x64      | `Jaffport-<version>-amd64.deb`   | `Jaffport-<version>-x86_64.AppImage` |
+| arm64    | `Jaffport-<version>-arm64.deb`   | `Jaffport-<version>-arm64.AppImage`  |
 
 ```sh
-npm ci
-npm run dist:linux
-sudo apt install ./release/Jaffport-*-amd64.deb   # Debian and Ubuntu
+sha256sum -c SHA256SUMS.txt --ignore-missing
+sudo apt install ./Jaffport-*.deb
 ```
+
+Or build the packages yourself (Node.js 22.12 or later) with `npm ci && npm run dist:linux`.
 
 - **Tray icon.** GNOME needs the
   [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/).
