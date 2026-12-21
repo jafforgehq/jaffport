@@ -650,6 +650,7 @@ describe('Linux desktop', () => {
 
   it('quotes awkward paths in the autostart entry', () => {
     expect(autostartEntry('/h/a "b" $c 50%')).toContain('Exec="/h/a \\\\"b\\\\" \\\\$c 50%%"');
+    expect(autostartEntry('/a\\b`c')).toContain('Exec="/a\\\\\\\\b\\\\`c"');
   });
 
   it('uses the login item on macOS', () => {
