@@ -5,10 +5,14 @@ import type { Os } from '../core/system';
 
 /** One argument of a desktop entry's `Exec` line. */
 function quote(value: string): string {
-  return `"${value
-    .replace(/["`$\\]/g, '\\$&')
-    .replaceAll('\\', '\\\\')
-    .replaceAll('%', '%%')}"`;
+  // Encode once for both the Exec argument and the desktop-entry string.
+  // A literal backslash needs four backslashes in the file.
+  const escaped = value.replace(/["`$\\%]/g, (char) => {
+    if (char === '%') return '%%';
+    if (char === '\\') return '\\\\\\\\';
+    return '\\\\' + char;
+  });
+  return `"${escaped}"`;
 }
 
 export function autostartEntry(executable: string): string {
